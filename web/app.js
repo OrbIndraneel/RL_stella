@@ -1,4 +1,4 @@
-// RL_stella 3D Lunar Spacecraft Showcase, Craters, Landmarks & Fault-Aware Control Visualizer
+// RL_stella 3D Lunar Spacecraft Showcase — Realistic Moon Surface, Craters & Distinct Landing Pads
 (() => {
   const CHANNELS = ["x", "y", "vx", "vy", "θ", "ω", "fuel"];
 
@@ -10,9 +10,9 @@
   let lastTick = performance.now();
 
   // 3D Orbit Camera state
-  let camYaw = 0.52;
-  let camPitch = 0.28;
-  let camDist = 34;
+  let camYaw = 0.48;
+  let camPitch = 0.33;
+  let camDist = 28;
   let isDragging = false;
   let lastMX = 0;
   let lastMY = 0;
@@ -61,7 +61,7 @@
     v = rotX(v, camPitch);
     const zCam = v[2] + camDist;
     if (zCam < 0.8) return null;
-    const fov = Math.min(w, h) * 1.18;
+    const fov = Math.min(w, h) * 1.2;
     return {
       x: w * 0.5 + (v[0] * fov) / zCam + shakeX,
       y: h * 0.56 - (v[1] * fov) / zCam + shakeY,
@@ -70,12 +70,16 @@
     };
   }
 
+  function shadeRgb(r, g, b, factor) {
+    const cr = Math.min(255, Math.max(0, Math.round(r * factor)));
+    const cg = Math.min(255, Math.max(0, Math.round(g * factor)));
+    const cb = Math.min(255, Math.max(0, Math.round(b * factor)));
+    return `rgb(${cr},${cg},${cb})`;
+  }
+
   function shadeHex(hex, factor) {
     const n = parseInt(hex.replace("#", ""), 16);
-    const r = Math.min(255, Math.max(0, Math.round(((n >> 16) & 255) * factor)));
-    const g = Math.min(255, Math.max(0, Math.round(((n >> 8) & 255) * factor)));
-    const b = Math.min(255, Math.max(0, Math.round((n & 255) * factor)));
-    return `rgb(${r},${g},${b})`;
+    return shadeRgb((n >> 16) & 255, (n >> 8) & 255, n & 255, factor);
   }
 
   // ---------- Lunar Terrain Height Lookup ----------
@@ -84,16 +88,19 @@
     if (!ter || !ter.xs || !ter.xs.length) return 0;
     const xs = ter.xs;
     const ys = ter.ys;
-    if (x <= xs[0]) return ys[0];
-    if (x >= xs[xs.length - 1]) return ys[ys.length - 1];
-    const step = xs[1] - xs[0];
-    const idx = Math.min(xs.length - 2, Math.max(0, Math.floor((x - xs[0]) / step)));
-    const frac = (x - xs[idx]) / step;
-    let h = ys[idx] * (1 - frac) + ys[idx + 1] * frac;
+    let h = 0;
+    if (x <= xs[0]) h = ys[0];
+    else if (x >= xs[xs.length - 1]) h = ys[xs.length - 1];
+    else {
+      const step = xs[1] - xs[0];
+      const idx = Math.min(xs.length - 2, Math.max(0, Math.floor((x - xs[0]) / step)));
+      const frac = (x - xs[idx]) / step;
+      h = ys[idx] * (1 - frac) + ys[idx + 1] * frac;
+    }
 
-    // Subtle 3D crater bowl & ridge relief off the z=0 centerline
     if (Math.abs(z) > 0.05) {
-      h += 0.25 * Math.sin(z * 0.28 + x * 0.14);
+      // Multi-frequency regolith surface undulations off the z=0 flight plane
+      h += 0.22 * Math.sin(z * 0.34 + x * 0.18) + 0.10 * Math.cos(x * 0.62 - z * 0.51);
       for (const c of ter.craters || []) {
         const dist = Math.hypot(x - c.cx, z - c.cz);
         if (dist < c.radius * 1.45) {
@@ -102,10 +109,17 @@
           h += c.rim_height * Math.exp(-((u - 1.05) ** 2) / 0.055);
         }
       }
-      // Keep pads flat in Z too
+      // Keep every landing pad zone locally leveled in Z as well
       for (const site of Object.values(ter.sites || {})) {
         const d = Math.hypot(x - site.target_x, z);
-        if (d < site.pad_half_width + 0.5) return site.pad_y;
+        const flatR = site.pad_half_width + 0.6;
+        const blendR = site.pad_half_width + 2.2;
+        if (d <= flatR) return site.pad_y;
+        if (d < blendR) {
+          const t = (d - flatR) / (blendR - flatR);
+          const w = 3 * t * t - 2 * t * t * t;
+          h = (1 - w) * site.pad_y + w * h;
+        }
       }
     }
     return h;
@@ -115,7 +129,7 @@
   function spawnBlast(impactX, impactY) {
     blastParticles = [];
     blastTime = 0.001;
-    for (let i = 0; i < 52; i++) {
+    for (let i = 0; i < 56; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = 2.0 + Math.random() * 9.5;
       const isDebris = i % 3 === 0;
@@ -150,19 +164,18 @@
       }
     }
 
-    // Lunar regolith dust kick-up when plume approaches surface
     const gy = terrainHeightAt(frame.x, 0);
     const agl = frame.y - gy;
     if (!isTerminalCrash && playing && frame.thrust > 0.1 && agl < 5.0 && agl > 0.05) {
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 3; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const spd = 2.5 + Math.random() * 4.0 * frame.thrust;
+        const spd = 2.5 + Math.random() * 4.5 * frame.thrust;
         dustParticles.push({
           x: frame.x + (Math.random() - 0.5) * 0.6,
           y: gy + 0.12,
           z: (Math.random() - 0.5) * 0.6,
           vx: Math.cos(ang) * spd,
-          vy: 0.4 + Math.random() * 1.2,
+          vy: 0.35 + Math.random() * 1.1,
           vz: Math.sin(ang) * spd,
           life: 1.0,
         });
@@ -178,20 +191,185 @@
     dustParticles = dustParticles.filter(p => p.life > 0);
   }
 
-  // ---------- 3D Lunar Surface, Craters, Landmarks & Pads ----------
+  // ---------- 3D Pad & Landmark Helpers ----------
+  function addCircleRing(drawItems, cx, cy, cz, radius, segs, color, lineW, target, w, h, shakeX, shakeY) {
+    for (let k = 0; k < segs; k++) {
+      const a1 = (k / segs) * Math.PI * 2;
+      const a2 = ((k + 1) / segs) * Math.PI * 2;
+      const pa = project([cx + radius * Math.cos(a1), cy, cz + radius * Math.sin(a1)], target, w, h, shakeX, shakeY);
+      const pb = project([cx + radius * Math.cos(a2), cy, cz + radius * Math.sin(a2)], target, w, h, shakeX, shakeY);
+      if (pa && pb) drawItems.push({ kind: "line", z: (pa.z + pb.z) / 2 - 0.12, pa, pb, color, w: lineW });
+    }
+  }
+
+  function add3DExtrudedPolygon(drawItems, ringXZ, yBot, yTop, topCol, sideHex, strokeCol, target, w, h, shakeX, shakeY) {
+    const n = ringXZ.length;
+    const topPts = ringXZ.map(([x, z]) => project([x, yTop, z], target, w, h, shakeX, shakeY));
+    const botPts = ringXZ.map(([x, z]) => project([x, yBot, z], target, w, h, shakeX, shakeY));
+    if (topPts.some(p => !p) || botPts.some(p => !p)) return;
+
+    const topZ = topPts.reduce((s, p) => s + p.z, 0) / n;
+    drawItems.push({ kind: "poly", z: topZ - 0.08, proj: topPts, color: topCol, stroke: strokeCol, alpha: 1 });
+
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const sideProj = [botPts[i], botPts[j], topPts[j], topPts[i]];
+      const sz = sideProj.reduce((s, p) => s + p.z, 0) / 4;
+      const light = 0.55 + 0.35 * Math.cos((i / n) * Math.PI * 2 - 0.8);
+      drawItems.push({ kind: "poly", z: sz - 0.05, proj: sideProj, color: shadeHex(sideHex, light), stroke: strokeCol, alpha: 1 });
+    }
+  }
+
+  function addBoulder(drawItems, bx, bz, rad, target, w, h, shakeX, shakeY) {
+    const by = terrainHeightAt(bx, bz) - 0.05;
+    const base = [
+      [bx - rad, by, bz - rad * 0.4],
+      [bx + rad * 0.8, by, bz - rad * 0.7],
+      [bx + rad, by, bz + rad * 0.6],
+      [bx - rad * 0.5, by, bz + rad],
+    ];
+    const apex = [bx + rad * 0.1, by + rad * 1.15, bz];
+    const faces = [
+      [base[0], base[1], apex, 0.95],
+      [base[1], base[2], apex, 0.70],
+      [base[2], base[3], apex, 0.50],
+      [base[3], base[0], apex, 0.82],
+    ];
+    for (const [p1, p2, p3, light] of faces) {
+      const proj = [p1, p2, p3].map(p => project(p, target, w, h, shakeX, shakeY));
+      if (proj.some(p => !p)) continue;
+      const zAvg = proj.reduce((s, p) => s + p.z, 0) / 3;
+      drawItems.push({ kind: "poly", z: zAvg, proj, color: shadeRgb(118, 122, 130, light), stroke: "rgba(30,41,59,0.5)", alpha: 1 });
+    }
+  }
+
+  function buildDistinctLandingPad(drawItems, site, isTarget, animTime, target, w, h, shakeX, shakeY) {
+    const sx = site.target_x, sy = site.pad_y, hw = site.pad_half_width;
+    const deckTop = sy + 0.14;
+    const deckBot = sy - 0.12;
+    const accent = isTarget ? "#38bdf8" : "#94a3b8";
+
+    if (site.site_id === "mare_alpha") {
+      // MARE PLAIN: Raised Octagonal Lunar Pad + Access Ramps + H-Target + Science Habitat
+      const oct = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        oct.push([sx + hw * 1.05 * Math.cos(a), hw * 1.05 * Math.sin(a)]);
+      }
+      add3DExtrudedPolygon(drawItems, oct, deckBot, deckTop, "#2d3748", "#475569", accent, target, w, h, shakeX, shakeY);
+      addCircleRing(drawItems, sx, deckTop + 0.02, 0, hw * 0.68, 16, accent, 2.0, target, w, h, shakeX, shakeY);
+      // Bold "H" touchdown mark
+      for (const [a, b] of [
+        [[sx - 0.7, deckTop + 0.03, -0.8], [sx - 0.7, deckTop + 0.03, 0.8]],
+        [[sx + 0.7, deckTop + 0.03, -0.8], [sx + 0.7, deckTop + 0.03, 0.8]],
+        [[sx - 0.7, deckTop + 0.03, 0], [sx + 0.7, deckTop + 0.03, 0]],
+      ]) {
+        const pa = project(a, target, w, h, shakeX, shakeY);
+        const pb = project(b, target, w, h, shakeX, shakeY);
+        if (pa && pb) drawItems.push({ kind: "line", z: (pa.z + pb.z) / 2 - 0.15, pa, pb, color: "#f8fafc", w: 2.4 });
+      }
+      // Science Habitat Station beside pad
+      const lx = sx + 4.8, lz = -3.6, ly = terrainHeightAt(lx, lz);
+      const hab = [[lx - 1.1, lz - 0.8], [lx + 1.1, lz - 0.8], [lx + 1.1, lz + 0.8], [lx - 1.1, lz + 0.8]];
+      add3DExtrudedPolygon(drawItems, hab, ly, ly + 1.5, "#e2e8f0", "#cbd5e1", "#64748b", target, w, h, shakeX, shakeY);
+      const wing = [[lx + 1.1, lz - 0.45], [lx + 2.8, lz - 0.45], [lx + 2.8, lz + 0.45], [lx + 1.1, lz + 0.45]];
+      add3DExtrudedPolygon(drawItems, wing, ly + 1.15, ly + 1.22, "#1d4ed8", "#1e3a8a", "#93c5fd", target, w, h, shakeX, shakeY);
+
+    } else if (site.site_id === "crater_beta") {
+      // CRATER RIM OUTPOST: Circular Reinforced Rim Helipad on Pier Struts + Hazard Chevrons + Boulders
+      const circ = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        circ.push([sx + hw * Math.cos(a), hw * Math.sin(a)]);
+      }
+      add3DExtrudedPolygon(drawItems, circ, sy + 0.02, deckTop + 0.12, "#334155", "#64748b", "#f59e0b", target, w, h, shakeX, shakeY);
+      addCircleRing(drawItems, sx, deckTop + 0.14, 0, hw * 0.72, 16, "#f59e0b", 2.2, target, w, h, shakeX, shakeY);
+      addCircleRing(drawItems, sx, deckTop + 0.14, 0, hw * 0.34, 12, "#f8fafc", 1.8, target, w, h, shakeX, shakeY);
+      // 4 Pier Struts anchored into crater rim
+      for (const a of [0.78, 2.35, 3.92, 5.5]) {
+        const px = sx + hw * 0.88 * Math.cos(a), pz = hw * 0.88 * Math.sin(a);
+        const pa = project([px, deckTop, pz], target, w, h, shakeX, shakeY);
+        const pb = project([px, terrainHeightAt(px, pz) - 0.2, pz], target, w, h, shakeX, shakeY);
+        if (pa && pb) drawItems.push({ kind: "line", z: pa.z, pa, pb, color: "#94a3b8", w: 3.0 });
+      }
+      // Jagged basalt boulder cluster nearby
+      addBoulder(drawItems, sx + 4.1, 2.6, 0.85, target, w, h, shakeX, shakeY);
+      addBoulder(drawItems, sx - 4.2, -2.9, 1.05, target, w, h, shakeX, shakeY);
+      addBoulder(drawItems, sx + 4.9, -2.3, 0.65, target, w, h, shakeX, shakeY);
+
+    } else if (site.site_id === "valley_gamma") {
+      // RILLE VALLEY FLOOR: Hexagonal Steel-Grating Outpost Pad + Dual Floodlights + Tall Comms Relay Tower
+      const hex = [];
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        hex.push([sx + hw * 1.05 * Math.cos(a), hw * 1.05 * Math.sin(a)]);
+      }
+      add3DExtrudedPolygon(drawItems, hex, deckBot, deckTop, "#1e293b", "#475569", accent, target, w, h, shakeX, shakeY);
+      // Steel grating crossbeams
+      for (const off of [-1.0, 0, 1.0]) {
+        const pa = project([sx - hw * 0.8, deckTop + 0.02, off], target, w, h, shakeX, shakeY);
+        const pb = project([sx + hw * 0.8, deckTop + 0.02, off], target, w, h, shakeX, shakeY);
+        if (pa && pb) drawItems.push({ kind: "line", z: pa.z - 0.1, pa, pb, color: "#64748b", w: 1.5 });
+      }
+      // Tall Lattice Comms Relay Tower + Blinking Strobe
+      const tx = sx - 4.5, tz = -3.4, ty = terrainHeightAt(tx, tz);
+      const top = project([tx, ty + 4.8, tz], target, w, h, shakeX, shakeY);
+      for (const [ox, oz] of [[-0.55, -0.55], [0.55, -0.55], [0.55, 0.55], [-0.55, 0.55]]) {
+        const bp = project([tx + ox, ty, tz + oz], target, w, h, shakeX, shakeY);
+        if (bp && top) drawItems.push({ kind: "line", z: top.z, pa: bp, pb: top, color: "#cbd5e1", w: 2.0 });
+      }
+      if (top) {
+        const strobe = Math.sin(animTime * 6) > 0 ? "#ef4444" : "#f59e0b";
+        drawItems.push({ kind: "beacon", z: top.z - 0.08, p: top, color: strobe, r: 4.5 });
+      }
+
+    } else if (site.site_id === "polar_delta") {
+      // POLAR BASIN: Circular Heated Regolith Pad + Concentric Thermal Rings + ISRU Drill Rig
+      const circ = [];
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        circ.push([sx + hw * 1.02 * Math.cos(a), hw * 1.02 * Math.sin(a)]);
+      }
+      add3DExtrudedPolygon(drawItems, circ, deckBot, deckTop, "#1f2937", "#374151", "#38bdf8", target, w, h, shakeX, shakeY);
+      addCircleRing(drawItems, sx, deckTop + 0.03, 0, hw * 0.78, 16, "#38bdf8", 2.0, target, w, h, shakeX, shakeY);
+      addCircleRing(drawItems, sx, deckTop + 0.03, 0, hw * 0.45, 14, "#f59e0b", 1.8, target, w, h, shakeX, shakeY);
+      // ISRU Drill Rig & Storage Tank
+      const dxp = sx + 4.2, dzp = 3.1, dyp = terrainHeightAt(dxp, dzp);
+      const rigBase = [[dxp - 0.6, dzp - 0.6], [dxp + 0.6, dzp - 0.6], [dxp + 0.6, dzp + 0.6], [dxp - 0.6, dzp + 0.6]];
+      add3DExtrudedPolygon(drawItems, rigBase, dyp, dyp + 0.8, "#f59e0b", "#b45309", "#fde68a", target, w, h, shakeX, shakeY);
+      const pa = project([dxp, dyp + 0.8, dzp], target, w, h, shakeX, shakeY);
+      const pb = project([dxp, dyp + 3.4, dzp], target, w, h, shakeX, shakeY);
+      if (pa && pb) drawItems.push({ kind: "line", z: pa.z, pa, pb, color: "#cbd5e1", w: 3.0 });
+    }
+
+    // Perimeter glowing strobe beacons around pad edge
+    for (let b = 0; b < 4; b++) {
+      const a = (b / 4) * Math.PI * 2 + Math.PI / 4;
+      const bx = sx + hw * 1.04 * Math.cos(a), bz = hw * 1.04 * Math.sin(a);
+      const pTop = project([bx, deckTop + 0.45, bz], target, w, h, shakeX, shakeY);
+      const pBase = project([bx, deckTop, bz], target, w, h, shakeX, shakeY);
+      if (pTop && pBase) {
+        drawItems.push({ kind: "line", z: pBase.z - 0.1, pa: pBase, pb: pTop, color: "#94a3b8", w: 2.0 });
+        const lit = isTarget && Math.sin(animTime * 5 + b) > -0.2;
+        drawItems.push({ kind: "beacon", z: pTop.z - 0.12, p: pTop, color: lit ? accent : "#475569", r: isTarget ? 3.5 : 2.2 });
+      }
+    }
+  }
+
+  // ---------- 3D Lunar Surface, Craters, Rocks & Pads ----------
   function buildLunarEnvironment(drawItems, target, w, h, shakeX, shakeY, activeSiteId, animTime) {
     const ter = payload?.terrain;
     if (!ter) return;
 
     const frame = activeEp.frames[curIdx];
-    const centerX = Math.round(frame.x / 2) * 2;
+    const centerX = Math.round(frame.x / 1.5) * 1.5;
     const xMin = Math.max(-38, centerX - 24);
     const xMax = Math.min(38, centerX + 24);
-    const dx = 2.0, dz = 3.0;
+    const dx = 1.5, dz = 2.2;
 
-    // 1. Shaded 3D Lunar Regolith Mesh
+    // 1. High-resolution shaded 3D lunar regolith surface (directional low-angle sunlight)
     for (let x = xMin; x < xMax; x += dx) {
-      for (let z = -12; z < 12; z += dz) {
+      for (let z = -13.2; z < 13.2; z += dz) {
         const p1 = [x, terrainHeightAt(x, z), z];
         const p2 = [x + dx, terrainHeightAt(x + dx, z), z];
         const p3 = [x + dx, terrainHeightAt(x + dx, z + dz), z + dz];
@@ -201,105 +379,33 @@
 
         const avgZ = proj.reduce((s, p) => s + p.z, 0) / 4;
         const slopeX = (p2[1] - p1[1]) / dx;
-        const light = Math.max(0.45, Math.min(1.12, 0.78 - slopeX * 0.35 + ((p1[1] + p3[1]) * 0.03)));
+        const slopeZ = (p4[1] - p1[1]) / dz;
+        // Directional lunar sunlight from upper-left (-x, -z) creating crisp crater shadows
+        const sunShade = 0.72 - slopeX * 0.48 - slopeZ * 0.22 + ((p1[1] + p3[1]) * 0.045);
+        const light = Math.max(0.28, Math.min(1.18, sunShade));
         drawItems.push({
           kind: "poly",
-          z: avgZ + 0.5,
+          z: avgZ + 0.6,
           proj,
-          color: shadeHex("#64748b", light),
-          stroke: "rgba(148, 163, 184, 0.16)",
-          alpha: 0.96,
-        });
-      }
-    }
-
-    // 2. Crater Rim Rings for crisp 3D Crater Definition
-    for (const c of ter.craters || []) {
-      if (Math.abs(c.cx - centerX) > 28) continue;
-      for (let k = 0; k < 16; k++) {
-        const a1 = (k / 16) * Math.PI * 2;
-        const a2 = ((k + 1) / 16) * Math.PI * 2;
-        const p1 = [c.cx + c.radius * Math.cos(a1), terrainHeightAt(c.cx + c.radius * Math.cos(a1), c.cz + c.radius * Math.sin(a1)) + 0.04, c.cz + c.radius * Math.sin(a1)];
-        const p2 = [c.cx + c.radius * Math.cos(a2), terrainHeightAt(c.cx + c.radius * Math.cos(a2), c.cz + c.radius * Math.sin(a2)) + 0.04, c.cz + c.radius * Math.sin(a2)];
-        const pa = project(p1, target, w, h, shakeX, shakeY);
-        const pb = project(p2, target, w, h, shakeX, shakeY);
-        if (pa && pb) {
-          drawItems.push({ kind: "line", z: (pa.z + pb.z) / 2, pa, pb, color: "rgba(203, 213, 225, 0.45)", w: 1.5 });
-        }
-      }
-    }
-
-    // 3. Landing Pads & Site-Specific 3D Landmarks
-    for (const site of Object.values(ter.sites || {})) {
-      if (Math.abs(site.target_x - centerX) > 30) continue;
-      const sx = site.target_x, sy = site.pad_y + 0.04, hw = site.pad_half_width;
-      const isTarget = site.site_id === activeSiteId;
-
-      const padPts = [
-        [sx - hw, sy, -hw], [sx + hw, sy, -hw],
-        [sx + hw, sy, hw], [sx - hw, sy, hw],
-      ].map(p => project(p, target, w, h, shakeX, shakeY));
-      if (padPts.every(Boolean)) {
-        const avgZ = padPts.reduce((s, p) => s + p.z, 0) / 4;
-        drawItems.push({
-          kind: "poly",
-          z: avgZ - 0.1,
-          proj: padPts,
-          color: isTarget ? "rgba(56, 189, 248, 0.28)" : "rgba(148, 163, 184, 0.16)",
-          stroke: isTarget ? "#38bdf8" : "#94a3b8",
+          color: shadeRgb(138, 141, 148, light),
+          stroke: shadeRgb(110, 114, 122, light * 0.92),
           alpha: 1.0,
         });
       }
+    }
 
-      // Corner beacons
-      for (const [bx, bz] of [[sx - hw, -hw], [sx + hw, -hw], [sx + hw, hw], [sx - hw, hw]]) {
-        const pa = project([bx, sy, bz], target, w, h, shakeX, shakeY);
-        const pb = project([bx, sy + 0.55, bz], target, w, h, shakeX, shakeY);
-        if (pa && pb) {
-          const blink = isTarget && Math.sin(animTime * 5) > 0;
-          drawItems.push({ kind: "line", z: pa.z, pa, pb, color: blink ? "#38bdf8" : "#64748b", w: 2.2 });
-        }
-      }
+    // 2. Crater rim highlights & scattered lunar rocks along crater rims
+    for (const c of ter.craters || []) {
+      if (Math.abs(c.cx - centerX) > 28) continue;
+      addCircleRing(drawItems, c.cx, terrainHeightAt(c.cx + c.radius, c.cz) + 0.06, c.cz, c.radius, 18, "rgba(226, 232, 240, 0.32)", 1.3, target, w, h, shakeX, shakeY);
+      addBoulder(drawItems, c.cx - c.radius * 0.85, c.cz + c.radius * 0.55, 0.52, target, w, h, shakeX, shakeY);
+      addBoulder(drawItems, c.cx + c.radius * 0.75, c.cz - c.radius * 0.65, 0.44, target, w, h, shakeX, shakeY);
+    }
 
-      // Distinct 3D Terrestrial-style Lunar Landmarks beside each pad
-      if (site.landmark === "science_station") {
-        // Mare Plain: Lunar Habitat / Science Module + Solar Array
-        const lx = sx + 4.4, lz = -3.4, ly = terrainHeightAt(lx, lz);
-        const top = [[lx - 0.9, ly + 1.4, lz - 0.7], [lx + 0.9, ly + 1.4, lz - 0.7], [lx + 0.9, ly + 1.4, lz + 0.7], [lx - 0.9, ly + 1.4, lz + 0.7]].map(p => project(p, target, w, h, shakeX, shakeY));
-        const front = [[lx - 0.9, ly, lz + 0.7], [lx + 0.9, ly, lz + 0.7], [lx + 0.9, ly + 1.4, lz + 0.7], [lx - 0.9, ly + 1.4, lz + 0.7]].map(p => project(p, target, w, h, shakeX, shakeY));
-        if (top.every(Boolean)) drawItems.push({ kind: "poly", z: top[0].z, proj: top, color: "#e2e8f0", stroke: "#64748b", alpha: 1 });
-        if (front.every(Boolean)) drawItems.push({ kind: "poly", z: front[0].z, proj: front, color: "#cbd5e1", stroke: "#475569", alpha: 1 });
-        const ma = project([lx, ly + 1.4, lz], target, w, h, shakeX, shakeY);
-        const mb = project([lx, ly + 2.8, lz], target, w, h, shakeX, shakeY);
-        if (ma && mb) drawItems.push({ kind: "line", z: ma.z, pa: ma, pb: mb, color: "#38bdf8", w: 2.2 });
-      } else if (site.landmark === "boulder_outpost") {
-        // Crater Rim Outpost: Basalt Boulder Field Hazards
-        for (const [rx, rz, rr] of [[sx + 3.8, 2.5, 0.75], [sx - 4.0, -2.8, 0.95], [sx + 4.6, -2.2, 0.6]]) {
-          const ry = terrainHeightAt(rx, rz);
-          const pts = [[rx - rr, ry, rz], [rx, ry + rr * 1.2, rz - rr * 0.4], [rx + rr, ry, rz + rr * 0.5], [rx, ry, rz + rr]].map(p => project(p, target, w, h, shakeX, shakeY));
-          if (pts.every(Boolean)) drawItems.push({ kind: "poly", z: pts[0].z, proj: pts, color: "#475569", stroke: "#94a3b8", alpha: 1 });
-        }
-      } else if (site.landmark === "relay_tower") {
-        // Rille Valley Floor: Tall Comms Relay Tower
-        const tx = sx - 4.2, tz = -3.2, ty = terrainHeightAt(tx, tz);
-        const b1 = project([tx - 0.5, ty, tz - 0.5], target, w, h, shakeX, shakeY);
-        const b2 = project([tx + 0.5, ty, tz + 0.5], target, w, h, shakeX, shakeY);
-        const top = project([tx, ty + 4.4, tz], target, w, h, shakeX, shakeY);
-        if (b1 && top) drawItems.push({ kind: "line", z: top.z, pa: b1, pb: top, color: "#cbd5e1", w: 2.4 });
-        if (b2 && top) drawItems.push({ kind: "line", z: top.z, pa: b2, pb: top, color: "#94a3b8", w: 2.4 });
-        if (top) {
-          const strobe = Math.sin(animTime * 6) > 0 ? "#ef4444" : "#f59e0b";
-          drawItems.push({ kind: "beacon", z: top.z - 0.05, p: top, color: strobe, r: 4.5 });
-        }
-      } else if (site.landmark === "polar_drill") {
-        // Polar Basin: Regolith Drill Rig & Dual Strobe Pylons
-        const dxp = sx + 4.0, dzp = 3.0, dyp = terrainHeightAt(dxp, dzp);
-        const pa = project([dxp, dyp, dzp], target, w, h, shakeX, shakeY);
-        const pb = project([dxp, dyp + 2.8, dzp], target, w, h, shakeX, shakeY);
-        const pc = project([dxp - 0.8, dyp, dzp], target, w, h, shakeX, shakeY);
-        if (pa && pb) drawItems.push({ kind: "line", z: pa.z, pa, pb, color: "#f59e0b", w: 3.0 });
-        if (pc && pb) drawItems.push({ kind: "line", z: pc.z, pa: pc, pb, color: "#94a3b8", w: 2.0 });
-      }
+    // 3. Distinct 3D Landing Pads & Site Landmarks
+    for (const site of Object.values(ter.sites || {})) {
+      if (Math.abs(site.target_x - centerX) > 32) continue;
+      buildDistinctLandingPad(drawItems, site, site.site_id === activeSiteId, animTime, target, w, h, shakeX, shakeY);
     }
   }
 
@@ -317,7 +423,6 @@
       return [r[0] + scPos[0], r[1] + scPos[1], r[2] + scPos[2]];
     }
 
-    // Octagonal Gold-MLI Bus
     const rBus = 1.05, hBot = -0.75, hTop = 0.85, sides = 8;
     const botPts = [], topPts = [];
     for (let i = 0; i < sides; i++) {
@@ -338,7 +443,6 @@
     polys.push({ pts: topPts, color: "#cfd8dc", stroke: "#607d8b" });
     polys.push({ pts: [...botPts].reverse(), color: "#455a64", stroke: "#263238" });
 
-    // Top Dish Antenna
     const dishPts = [];
     for (let i = 0; i < 8; i++) {
       const ang = (i / 8) * Math.PI * 2;
@@ -348,7 +452,6 @@
     lines.push({ a: toWorld([0, 0.85, 0]), b: toWorld([0, 1.32, 0]), color: "#90a4ae", w: 2.5 });
     lines.push({ a: toWorld([0, 1.32, 0]), b: toWorld([0, 1.65, 0]), color: frame.detected ? "#f59e0b" : "#38bdf8", w: 2.2 });
 
-    // Twin Solar Array Wings
     for (const ws of [{ x0: -1.15, x1: -3.55 }, { x0: 1.15, x1: 3.55 }]) {
       const p1 = toWorld([ws.x0, 0.25, -0.58]);
       const p2 = toWorld([ws.x1, 0.25, -0.58]);
@@ -360,7 +463,6 @@
       lines.push({ a: toWorld([xm, 0.25, -0.58]), b: toWorld([xm, 0.25, 0.58]), color: "#64b5f6", w: 1.2 });
     }
 
-    // Engine Nozzle + Flame + RCS
     const nozTop = [], nozBot = [];
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2;
@@ -396,7 +498,6 @@
       });
     }
 
-    // Four Articulated Landing Gear Struts & Footpads
     const legAngles = [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75];
     const deploy = gearDeployed ? 1.0 : 0.14;
     for (let li = 0; li < legAngles.length; li++) {
@@ -438,30 +539,49 @@
     const w = sceneCanvas.width, h = sceneCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Deep lunar space sky + distant crescent Earth
+    // Pitch-black airless lunar vacuum sky
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, "#02040a");
-    grad.addColorStop(1, "#0b1120");
+    grad.addColorStop(0, "#010205");
+    grad.addColorStop(1, "#090d16");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = "rgba(255,255,255,0.55)";
-    for (let i = 0; i < 65; i++) {
+    // Crisp stars
+    ctx.fillStyle = "rgba(255,255,255,0.65)";
+    for (let i = 0; i < 80; i++) {
       const sx = ((i * 197) % 1000) / 1000 * w;
-      const sy = ((i * 313) % 580) / 1000 * h;
-      ctx.fillRect(sx, sy, 1.4 * dpr, 1.4 * dpr);
+      const sy = ((i * 313) % 560) / 1000 * h;
+      const sz = (i % 4 === 0 ? 1.8 : 1.1) * dpr;
+      ctx.fillRect(sx, sy, sz, sz);
     }
 
-    // Distant Earth in upper right lunar sky
-    const ex = w * 0.86, ey = h * 0.16, er = 22 * dpr;
-    const earthGrad = ctx.createRadialGradient(ex - 6 * dpr, ey - 6 * dpr, 3 * dpr, ex, ey, er);
-    earthGrad.addColorStop(0, "#60a5fa");
-    earthGrad.addColorStop(0.6, "#1d4ed8");
-    earthGrad.addColorStop(1, "#0b132b");
+    // Subtle distant Sun glow (left sky) matching lunar surface lighting direction
+    const sunX = w * 0.14, sunY = h * 0.14;
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 2 * dpr, sunX, sunY, 45 * dpr);
+    sunGrad.addColorStop(0, "rgba(255,252,230,0.95)");
+    sunGrad.addColorStop(0.18, "rgba(255,245,200,0.32)");
+    sunGrad.addColorStop(1, "rgba(255,245,200,0)");
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 45 * dpr, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Detailed Earthrise in right lunar sky (blue globe + cloud swirl + crescent shadow)
+    const ex = w * 0.86, ey = h * 0.17, er = 24 * dpr;
+    const earthGrad = ctx.createRadialGradient(ex - 7 * dpr, ey - 5 * dpr, 3 * dpr, ex, ey, er);
+    earthGrad.addColorStop(0, "#93c5fd");
+    earthGrad.addColorStop(0.55, "#2563eb");
+    earthGrad.addColorStop(1, "#060d1f");
     ctx.fillStyle = earthGrad;
     ctx.beginPath();
     ctx.arc(ex, ey, er, 0, Math.PI * 2);
     ctx.fill();
+    // Cloud bands
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 2.2 * dpr;
+    ctx.beginPath();
+    ctx.arc(ex - 3 * dpr, ey - 2 * dpr, er * 0.62, -0.7, 0.9);
+    ctx.stroke();
 
     if (!activeEp || !activeEp.frames.length) return;
     const frame = activeEp.frames[curIdx];
@@ -480,12 +600,12 @@
     const siteX = activeSite ? activeSite.target_x : 0;
     const siteY = activeSite ? activeSite.pad_y : 0;
     const target = followToggle.checked
-      ? [frame.x * 0.75 + siteX * 0.25, Math.max(siteY + 2.0, frame.y * 0.55), 0]
-      : [siteX, siteY + 6.0, 0];
+      ? [frame.x * 0.72 + siteX * 0.28, Math.max(siteY + 1.8, frame.y * 0.52), 0]
+      : [siteX, siteY + 4.5, 0];
 
     const drawItems = [];
 
-    // Lunar surface, craters, pads, and site landmarks
+    // Lunar surface, craters, and distinct 3D landing pads
     buildLunarEnvironment(drawItems, target, w, h, shakeX, shakeY, siteSelect.value, animNow / 1000);
 
     // Spacecraft geometry
@@ -503,14 +623,12 @@
       drawItems.push({ kind: "line", z: (pa.z + pb.z) / 2, pa, pb, color: ln.color, w: ln.w });
     }
 
-    // Lunar dust particles
     for (const dp of dustParticles) {
       const pp = project([dp.x, dp.y, dp.z], target, w, h, shakeX, shakeY);
       if (!pp) continue;
-      drawItems.push({ kind: "particle", z: pp.z, pp, size: 0.38, color: "#94a3b8", fade: Math.max(0, dp.life * 0.45) });
+      drawItems.push({ kind: "particle", z: pp.z, pp, size: 0.38, color: "#cbd5e1", fade: Math.max(0, dp.life * 0.45) });
     }
 
-    // Blast particles
     if (isTerminalCrash && blastTime > 0 && blastTime < 2.8) {
       const fade = Math.max(0, 1 - blastTime / 2.8);
       for (const bp of blastParticles) {
@@ -561,7 +679,6 @@
       }
     }
 
-    // Draw trajectories on top of terrain mesh for crystal visibility
     if (ghostToggle.checked && ghostEp && armSelect.value !== "A0") {
       ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
       ctx.lineWidth = 1.6 * dpr;
@@ -591,7 +708,6 @@
       }
     }
 
-    // Ground impact shockwave ring
     if (isTerminalCrash && blastTime > 0) {
       const ringR = Math.min(11, 0.8 + blastTime * 11.0);
       const ringAlpha = Math.max(0, 1 - blastTime / 1.4);
@@ -886,7 +1002,6 @@
     requestAnimationFrame(animate);
   }
 
-  // ---------- Event Wiring ----------
   document.querySelectorAll(".tab").forEach(btn => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
@@ -921,7 +1036,7 @@
     playBtn.textContent = "Pause";
     drawScoreChart(); updateHUD();
   });
-  camBtn.addEventListener("click", () => { camYaw = 0.52; camPitch = 0.28; camDist = 34; drawScene(performance.now()); });
+  camBtn.addEventListener("click", () => { camYaw = 0.48; camPitch = 0.33; camDist = 28; drawScene(performance.now()); });
   scrubber.addEventListener("input", e => {
     curIdx = parseInt(e.target.value, 10);
     playing = false;
@@ -942,7 +1057,7 @@
     camDist = Math.max(12, Math.min(68, camDist + e.deltaY * 0.03));
   }, { passive: false });
 
-  fetch("data/rollouts.json")
+  fetch("data/rollouts.json?v=3")
     .then(r => r.json())
     .then(data => {
       payload = data;
