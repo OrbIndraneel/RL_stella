@@ -44,7 +44,7 @@ def _classify_penalty_reason(
     pad_hw = float(env_cfg.get("pad_half_width", 2.5))
     v_max = float(env_cfg.get("v_max", 1.5))
     theta_max = float(env_cfg.get("theta_max", 0.25))
-    max_slope = float(env_cfg.get("max_terrain_slope", 0.22))
+    max_slope = float(env_cfg.get("max_terrain_slope", 0.30))
 
     if info.get("landed", False):
         return {
@@ -476,9 +476,9 @@ def main() -> None:
             "pad_half_width": float(env_cfg.get("pad_half_width", 2.5)),
             "v_max": float(env_cfg.get("v_max", 1.5)),
             "theta_max": float(env_cfg.get("theta_max", 0.25)),
-            "max_terrain_slope": float(env_cfg.get("max_terrain_slope", 0.22)),
+            "max_terrain_slope": float(env_cfg.get("max_terrain_slope", 0.30)),
         },
-        "terrain": terrain.profile(step=0.5),
+        "terrain": terrain.profile(step=0.25),
         "rollouts": rollouts,
         "summaries": _collect_existing_summaries(search_root),
     }

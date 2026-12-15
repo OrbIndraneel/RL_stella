@@ -1,4 +1,4 @@
-"""Procedural lunar terrain, craters, landmarks, and multi-site landing zones."""
+"""Procedural rugged lunar terrain, craters, landmarks, and multi-site landing zones."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ class CraterSpec:
 
 @dataclass(frozen=True)
 class LandingSite:
-    """Named lunar landing pad with coordinates, pad width, and landmark metadata."""
+    """Named lunar landing zone with coordinates, pad width, and landmark metadata."""
 
     site_id: str
     name: str
@@ -35,39 +35,39 @@ class LandingSite:
 LUNAR_SITES: dict[str, LandingSite] = {
     "mare_alpha": LandingSite(
         site_id="mare_alpha",
-        name="Mare Plain (Pad Alpha)",
+        name="Mare Plain (Zone Alpha)",
         target_x=0.0,
         pad_y=0.0,
         pad_half_width=2.5,
         landmark="science_station",
-        description="Broad flat basalt basin with illuminated approach beacons and a surface science station.",
+        description="Rough basaltic regolith scattered with micro-craters, rocks, and a nearby science module.",
     ),
     "crater_beta": LandingSite(
         site_id="crater_beta",
-        name="Crater Rim Outpost (Pad Beta)",
+        name="Crater Rim (Zone Beta)",
         target_x=12.0,
         pad_y=2.4,
         pad_half_width=2.5,
         landmark="boulder_outpost",
-        description="Elevated plateau perched beside a deep impact crater and boulder hazards.",
+        description="Bumpy elevated rim terrain beside a deep impact crater and boulder hazards.",
     ),
     "valley_gamma": LandingSite(
         site_id="valley_gamma",
-        name="Rille Valley Floor (Pad Gamma)",
+        name="Rille Valley (Zone Gamma)",
         target_x=-14.0,
         pad_y=0.8,
         pad_half_width=2.5,
         landmark="relay_tower",
-        description="Narrow rille floor flanked by steep canyon ridges and a tall comms relay tower.",
+        description="Uneven canyon floor flanked by steep rocky ridges and a comms relay tower.",
     ),
     "polar_delta": LandingSite(
         site_id="polar_delta",
-        name="Polar Basin (Pad Delta)",
-        target_x=-4.0,
+        name="Polar Basin (Zone Delta)",
+        target_x=-26.0,
         pad_y=1.6,
         pad_half_width=2.5,
         landmark="polar_drill",
-        description="Crater-rimmed polar basin requiring steep, controlled vertical descent.",
+        description="Rugged cratered polar basin requiring precise landing between rock humps.",
     ),
 }
 
@@ -75,14 +75,19 @@ DEFAULT_CRATERS: tuple[CraterSpec, ...] = (
     CraterSpec(cx=-9.0, cz=5.5, radius=3.2, depth=1.6, rim_height=0.55),
     CraterSpec(cx=5.5, cz=-2.5, radius=3.4, depth=2.1, rim_height=0.75),
     CraterSpec(cx=19.5, cz=4.0, radius=3.8, depth=2.0, rim_height=0.65),
-    CraterSpec(cx=-22.5, cz=-4.5, radius=3.6, depth=1.8, rim_height=0.80),
+    CraterSpec(cx=-20.5, cz=-4.5, radius=2.6, depth=1.5, rim_height=0.65),
     CraterSpec(cx=26.5, cz=-5.0, radius=4.2, depth=2.2, rim_height=0.70),
-    CraterSpec(cx=-30.0, cz=6.0, radius=4.0, depth=1.9, rim_height=0.60),
+    CraterSpec(cx=-32.5, cz=6.0, radius=3.5, depth=1.8, rim_height=0.60),
+    # Smaller micro-craters bordering the landing zones for realistic ruggedness
+    CraterSpec(cx=3.6, cz=2.2, radius=1.2, depth=0.45, rim_height=0.18),
+    CraterSpec(cx=8.3, cz=-1.9, radius=1.3, depth=0.50, rim_height=0.20),
+    CraterSpec(cx=-10.3, cz=2.1, radius=1.2, depth=0.45, rim_height=0.18),
+    CraterSpec(cx=-22.2, cz=2.2, radius=1.2, depth=0.45, rim_height=0.18),
 )
 
 
 class LunarTerrain:
-    """Deterministic lunar surface heightfield with craters, ridges, and flattened pads."""
+    """Deterministic rugged lunar surface heightfield with craters, ridges, and rocky zones."""
 
     def __init__(
         self,
@@ -128,48 +133,60 @@ class LunarTerrain:
         chosen = str(rng.choice(keys))
         return self.sites[chosen]
 
+    def _micro_roughness(self, x: float) -> float:
+        """Natural uneven rocky regolith bumps present even inside landing zones."""
+        return float(
+            0.12 * np.sin(1.45 * x + 0.3)
+            + 0.08 * np.cos(2.75 * x - 0.7)
+            + 0.04 * np.sin(4.9 * x + 1.1)
+        )
+
     def _raw_lunar_height(self, x: float) -> float:
-        # Macro ridges: elevated plateau on right (+12m), ridge flanking rille valley (-22m)
         plateau = 2.4 * float(np.exp(-((x - 12.0) ** 2) / 38.0))
-        polar_rise = 1.6 * float(np.exp(-((x + 4.0) ** 2) / 14.0))
+        polar_rise = 1.6 * float(np.exp(-((x + 26.0) ** 2) / 14.0))
         valley_rim_left = 3.4 * float(np.exp(-((x + 22.0) ** 2) / 18.0))
         valley_rim_right = 2.1 * float(np.exp(-((x + 8.5) ** 2) / 9.0))
         valley_floor = 0.8 * float(np.exp(-((x + 14.0) ** 2) / 16.0))
-        undulation = 0.25 * float(np.sin(0.35 * x) + 0.15 * np.cos(0.75 * x))
+        undulation = 0.32 * float(np.sin(0.35 * x) + 0.18 * np.cos(0.78 * x))
 
-        h = plateau + polar_rise + valley_rim_left + valley_rim_right + valley_floor + undulation
+        h = (
+            plateau
+            + polar_rise
+            + valley_rim_left
+            + valley_rim_right
+            + valley_floor
+            + undulation
+            + self._micro_roughness(x)
+        )
 
-        # Add crater bowls + raised rims (2D slice along z=0)
         for c in self.craters:
             dist = abs(x - c.cx)
             if dist < c.radius * 1.45:
                 u = dist / c.radius
-                if u < 1.0:
-                    bowl = -c.depth * (1.0 - u * u)
-                else:
-                    bowl = 0.0
+                bowl = -c.depth * (1.0 - u * u) if u < 1.0 else 0.0
                 rim = c.rim_height * float(np.exp(-((u - 1.05) ** 2) / 0.055))
                 h += bowl + rim
         return float(h)
 
     def height_at(self, x: float) -> float:
-        """Return terrain height `y` at horizontal coordinate `x`."""
+        """Return terrain height `y` at horizontal coordinate `x` (rugged even at landing zones)."""
         if self.mode == "flat":
             return 0.0
 
         raw = self._raw_lunar_height(x)
-        # Smoothly flatten and blend each landing pad zone to its exact `pad_y`
         blended = raw
         for site in self.sites.values():
             d = abs(x - site.target_x)
-            flat_r = site.pad_half_width + 0.6
-            blend_r = site.pad_half_width + 2.4
-            if d <= flat_r:
-                return float(site.pad_y)
+            zone_r = site.pad_half_width + 0.8
+            blend_r = site.pad_half_width + 3.0
+            # Keep natural uneven regolith bumps inside the target landing zone (not plain/flat!)
+            rugged_zone_y = float(site.pad_y + 0.45 * self._micro_roughness(x))
+            if d <= zone_r:
+                return rugged_zone_y
             if d < blend_r:
-                t = (d - flat_r) / (blend_r - flat_r)
-                w = 3 * t * t - 2 * t * t * t  # smoothstep
-                blended = (1.0 - w) * site.pad_y + w * blended
+                t = (d - zone_r) / (blend_r - zone_r)
+                w = 3 * t * t - 2 * t * t * t
+                blended = (1.0 - w) * rugged_zone_y + w * blended
         return float(blended)
 
     def slope_at(self, x: float, eps: float = 0.15) -> float:
@@ -178,7 +195,7 @@ class LunarTerrain:
             return 0.0
         return (self.height_at(x + eps) - self.height_at(x - eps)) / (2.0 * eps)
 
-    def profile(self, step: float = 0.5) -> dict[str, Any]:
+    def profile(self, step: float = 0.25) -> dict[str, Any]:
         """Export sampled terrain profile, craters, and sites for 3D rendering."""
         xs = np.arange(-self.world_half_width, self.world_half_width + 1e-9, step)
         ys = [round(self.height_at(float(xv)), 4) for xv in xs]

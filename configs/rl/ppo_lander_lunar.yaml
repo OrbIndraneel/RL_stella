@@ -5,7 +5,7 @@ mode: clean
 env:
   terrain_mode: lunar
   landing_sites: [mare_alpha, crater_beta, valley_gamma, polar_delta]
-  max_terrain_slope: 0.22
+  max_terrain_slope: 0.30
   initial_altitude: 40.0
   initial_x_range: [-10.0, 10.0]
 

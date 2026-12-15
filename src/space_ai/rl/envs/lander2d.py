@@ -50,7 +50,7 @@ class Lander2DEnv(gym.Env):
         self.world_max_y = float(cfg.get("world_max_y", 80.0))
         self.v_max = float(cfg.get("v_max", 1.5))
         self.theta_max = float(cfg.get("theta_max", 0.25))
-        self.max_terrain_slope = float(cfg.get("max_terrain_slope", 0.22))
+        self.max_terrain_slope = float(cfg.get("max_terrain_slope", 0.30))
 
         self.terrain_mode = str(cfg.get("terrain_mode", "flat")).lower()
         self.allowed_sites = cfg.get("landing_sites")

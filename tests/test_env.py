@@ -50,10 +50,11 @@ def test_env_freefall_hits_ground_and_burns_no_fuel() -> None:
 
 def test_lunar_terrain_craters_sites_and_determinism() -> None:
     terrain = LunarTerrain(mode="lunar")
-    # Every landing site must have a flat pad at its pad_y and zero local slope
+    # Every landing zone has rugged uneven regolith ("ubad-khabad") near its pad_y
     for site_id, site in LUNAR_SITES.items():
-        assert abs(terrain.height_at(site.target_x) - site.pad_y) < 1e-6
-        assert abs(terrain.slope_at(site.target_x)) < 1e-4
+        heights = [terrain.height_at(site.target_x + dx) for dx in (-1.8, -0.9, 0.0, 0.9, 1.8)]
+        assert max(heights) - min(heights) > 0.08
+        assert abs(terrain.height_at(site.target_x) - site.pad_y) < 0.4
         assert site_id == site.site_id
 
     # Crater interior at x=5.5 (between mare_alpha and crater_beta) dips below neighboring rim
