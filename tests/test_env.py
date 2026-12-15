@@ -1,10 +1,11 @@
-"""Unit tests for Lander2DEnv determinism, physics, and termination."""
+"""Unit tests for Lander2DEnv determinism, physics, lunar terrain, and termination."""
 
 from __future__ import annotations
 
 import numpy as np
 
 from space_ai.rl.envs.lander2d import Lander2DEnv
+from space_ai.rl.envs.terrain import LUNAR_SITES, LunarTerrain
 
 
 def test_env_deterministic_given_seed() -> None:
@@ -45,3 +46,24 @@ def test_env_freefall_hits_ground_and_burns_no_fuel() -> None:
     assert not truncated
     assert info["crashed"] or info["landed"]
     assert info["fuel_used"] == 0.0
+
+
+def test_lunar_terrain_craters_sites_and_determinism() -> None:
+    terrain = LunarTerrain(mode="lunar")
+    # Every landing site must have a flat pad at its pad_y and zero local slope
+    for site_id, site in LUNAR_SITES.items():
+        assert abs(terrain.height_at(site.target_x) - site.pad_y) < 1e-6
+        assert abs(terrain.slope_at(site.target_x)) < 1e-4
+        assert site_id == site.site_id
+
+    # Crater interior at x=5.5 (between mare_alpha and crater_beta) dips below neighboring rim
+    assert terrain.height_at(5.5) < terrain.height_at(8.8)
+
+    env_a = Lander2DEnv({"terrain_mode": "lunar"})
+    env_b = Lander2DEnv({"terrain_mode": "lunar"})
+    oa, ia = env_a.reset(seed=42, options={"site_id": "crater_beta"})
+    ob, ib = env_b.reset(seed=42, options={"site_id": "crater_beta"})
+    np.testing.assert_allclose(oa, ob)
+    assert ia["site_id"] == "crater_beta"
+    assert ia["target_x"] == LUNAR_SITES["crater_beta"].target_x
+    assert ib["pad_y"] == LUNAR_SITES["crater_beta"].pad_y

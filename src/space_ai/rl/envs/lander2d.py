@@ -9,12 +9,17 @@ import numpy as np
 from gymnasium import spaces
 
 from space_ai.rl.envs.sensors import N_SENSOR_CHANNELS, SensorModel
+from space_ai.rl.envs.terrain import LandingSite, LunarTerrain
 
 
 class Lander2DEnv(gym.Env):
     """2D spacecraft landing environment with noisy 7-channel sensor observations.
 
-    State vector: `[x, y, vx, vy, theta, omega, fuel]`
+    Supports both flat-pad mode (`terrain_mode: flat`, default) and multi-site
+    cratered lunar terrain (`terrain_mode: lunar`).
+
+    Internal true state: `[x, y, vx, vy, theta, omega, fuel]`
+    Sensor observation (pad-relative): `[x - target_x, y - pad_y, vx, vy, theta, omega, fuel]`
     Action vector: `[main_thrust in [0, 1], torque in [-1, 1]]`
     """
 
@@ -45,6 +50,15 @@ class Lander2DEnv(gym.Env):
         self.world_max_y = float(cfg.get("world_max_y", 80.0))
         self.v_max = float(cfg.get("v_max", 1.5))
         self.theta_max = float(cfg.get("theta_max", 0.25))
+        self.max_terrain_slope = float(cfg.get("max_terrain_slope", 0.22))
+
+        self.terrain_mode = str(cfg.get("terrain_mode", "flat")).lower()
+        self.allowed_sites = cfg.get("landing_sites")
+        self.default_site = cfg.get("default_site")
+        self.terrain = LunarTerrain(
+            mode=self.terrain_mode,
+            world_half_width=self.world_half_width,
+        )
 
         noise_std = tuple(
             float(v) for v in cfg.get("sensor_noise_std", [0.15, 0.15, 0.08, 0.08, 0.02, 0.03, 0.2])
@@ -68,12 +82,21 @@ class Lander2DEnv(gym.Env):
         )
 
         self.state = np.zeros(N_SENSOR_CHANNELS, dtype=np.float64)
+        self.current_site: LandingSite = self.terrain.get_site(self.default_site)
         self.step_count = 0
         self.prev_shaping: float | None = None
 
+    def _pad_relative_state(self, s: np.ndarray) -> np.ndarray:
+        """Express world state relative to the target landing site `(target_x, pad_y)`."""
+        rel = s.copy()
+        rel[0] = s[0] - self.current_site.target_x
+        rel[1] = s[1] - self.current_site.pad_y
+        return rel
+
     def _compute_shaping(self, s: np.ndarray) -> float:
-        x, y, vx, vy, theta, omega, _ = s
-        dist = float(np.hypot(x, y))
+        rel = self._pad_relative_state(s)
+        x_rel, y_rel, vx, vy, theta, omega, _ = rel
+        dist = float(np.hypot(x_rel, y_rel))
         speed = float(np.hypot(vx, vy))
         return -0.5 * dist - 1.5 * speed - 2.0 * abs(float(theta)) - 0.3 * abs(float(omega))
 
@@ -86,8 +109,23 @@ class Lander2DEnv(gym.Env):
         super().reset(seed=seed)
         rng = self.np_random
 
-        x = float(rng.uniform(*self.initial_x_range))
-        y = self.initial_altitude
+        site_opt = options.get("site_id") if options else None
+        if site_opt is not None:
+            self.current_site = self.terrain.get_site(str(site_opt))
+        elif self.default_site is not None:
+            self.current_site = self.terrain.get_site(str(self.default_site))
+        else:
+            self.current_site = self.terrain.sample_site(rng, allowed_sites=self.allowed_sites)
+
+        dx_offset = float(rng.uniform(*self.initial_x_range))
+        x = float(
+            np.clip(
+                self.current_site.target_x + dx_offset,
+                -self.world_half_width + 4.0,
+                self.world_half_width - 4.0,
+            )
+        )
+        y = self.current_site.pad_y + self.initial_altitude
         vx = float(rng.uniform(*self.initial_vx_range))
         vy = float(rng.uniform(*self.initial_vy_range))
         theta = float(rng.uniform(*self.initial_theta_range))
@@ -98,10 +136,18 @@ class Lander2DEnv(gym.Env):
         self.step_count = 0
         self.prev_shaping = self._compute_shaping(self.state)
 
-        obs = self.sensor_model.measure(self.state, rng)
+        rel_state = self._pad_relative_state(self.state)
+        obs = self.sensor_model.measure(rel_state, rng)
+        ground_y = self.terrain.height_at(x)
         info = {
             "true_state": self.state.copy(),
-            "clean_obs": self.sensor_model.ideal_measurement(self.state),
+            "rel_state": rel_state.copy(),
+            "clean_obs": self.sensor_model.ideal_measurement(rel_state),
+            "site_id": self.current_site.site_id,
+            "target_x": self.current_site.target_x,
+            "pad_y": self.current_site.pad_y,
+            "terrain_y": ground_y,
+            "terrain_slope": self.terrain.slope_at(x),
             "landed": False,
             "crashed": False,
             "out_of_bounds": False,
@@ -130,7 +176,10 @@ class Lander2DEnv(gym.Env):
         y_next = y + vy_next * self.dt
         omega_next = omega + alpha * self.dt
         theta_next = float(
-            np.arctan2(np.sin(theta + omega_next * self.dt), np.cos(theta + omega_next * self.dt))
+            np.arctan2(
+                np.sin(theta + omega_next * self.dt),
+                np.cos(theta + omega_next * self.dt),
+            )
         )
 
         burn = self.fuel_burn_rate * eff_thrust * (self.dt / 0.02)
@@ -144,26 +193,35 @@ class Lander2DEnv(gym.Env):
         out_of_bounds = False
         impact_velocity = 0.0
 
+        ground_y = self.terrain.height_at(x_next)
+        slope = self.terrain.slope_at(x_next)
         reward_extra = 0.0
-        if y_next <= 0.0:
-            y_next = 0.0
+
+        if abs(x_next) > self.world_half_width or y_next > self.world_max_y:
+            terminated = True
+            out_of_bounds = True
             impact_velocity = float(np.hypot(vx_next, vy_next))
-            on_pad = abs(x_next) <= self.pad_half_width
+            reward_extra = -100.0
+        elif y_next <= ground_y:
+            y_next = ground_y
+            impact_velocity = float(np.hypot(vx_next, vy_next))
+            pad_hw = (
+                self.current_site.pad_half_width
+                if self.terrain_mode == "lunar"
+                else self.pad_half_width
+            )
+            on_pad = abs(x_next - self.current_site.target_x) <= pad_hw
+            flat_ground = abs(slope) <= self.max_terrain_slope
             soft_vy = abs(vy_next) <= self.v_max
             soft_vx = abs(vx_next) <= self.v_max
             upright = abs(theta_next) <= self.theta_max
             terminated = True
-            if on_pad and soft_vy and soft_vx and upright:
+            if on_pad and flat_ground and soft_vy and soft_vx and upright:
                 landed = True
                 reward_extra = 100.0
             else:
                 crashed = True
                 reward_extra = -100.0
-        elif abs(x_next) > self.world_half_width or y_next > self.world_max_y:
-            terminated = True
-            out_of_bounds = True
-            impact_velocity = float(np.hypot(vx_next, vy_next))
-            reward_extra = -100.0
         elif self.step_count >= self.max_steps:
             truncated = True
 
@@ -181,10 +239,17 @@ class Lander2DEnv(gym.Env):
         reward -= 0.01 * abs(torque)
         reward += reward_extra
 
-        obs = self.sensor_model.measure(self.state, self.np_random)
+        rel_state = self._pad_relative_state(self.state)
+        obs = self.sensor_model.measure(rel_state, self.np_random)
         info = {
             "true_state": self.state.copy(),
-            "clean_obs": self.sensor_model.ideal_measurement(self.state),
+            "rel_state": rel_state.copy(),
+            "clean_obs": self.sensor_model.ideal_measurement(rel_state),
+            "site_id": self.current_site.site_id,
+            "target_x": self.current_site.target_x,
+            "pad_y": self.current_site.pad_y,
+            "terrain_y": ground_y,
+            "terrain_slope": slope,
             "landed": landed,
             "crashed": crashed,
             "out_of_bounds": out_of_bounds,

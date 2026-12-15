@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RL_stella — 3D Fault-Aware Spacecraft Control</title>
+  <title>RL_stella — 3D Lunar Fault-Aware Spacecraft Control</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -11,14 +11,14 @@
     <div class="brand">
       <div class="brand-dot"></div>
       <div>
-        <h1>RL_stella <span class="muted">// Fault-Aware Spacecraft Control</span></h1>
-        <p class="subtitle">3D Lander &amp; Satellite Gear Replay, Online Anomaly Gating, and Penalty Diagnostics</p>
+        <h1>RL_stella <span class="muted">// Lunar Fault-Aware Spacecraft Control</span></h1>
+        <p class="subtitle">3D Lunar Surface, Craters, Multi-Site Landmarks, Satellite Gear &amp; Crash Penalty Diagnostics</p>
       </div>
     </div>
     <div class="topbar-right">
       <span id="policySourceBadge" class="pill">Loading rollouts...</span>
       <nav class="tabs">
-        <button class="tab active" data-tab="flight">3D Flight &amp; Crash Replay</button>
+        <button class="tab active" data-tab="flight">3D Lunar Replay</button>
         <button class="tab" data-tab="benchmarks">Training &amp; Benchmarks</button>
       </nav>
     </div>
@@ -29,6 +29,16 @@
     <section id="tab-flight" class="tab-panel active">
       <div class="controls-bar card">
         <div class="controls-group">
+          <label class="field">
+            <span>Landing Zone</span>
+            <select id="siteSelect">
+              <option value="mare_alpha">Mare Plain (Pad Alpha)</option>
+              <option value="crater_beta">Crater Rim Outpost (Pad Beta)</option>
+              <option value="valley_gamma">Rille Valley Floor (Pad Gamma)</option>
+              <option value="polar_delta">Polar Basin (Pad Delta)</option>
+            </select>
+          </label>
+
           <label class="field">
             <span>Control Arm</span>
             <select id="armSelect">
@@ -84,7 +94,7 @@
         <!-- 3D Viewport Card -->
         <div class="card viewport-card">
           <div class="card-header">
-            <span>3D Spacecraft &amp; Landing Pad Viewport <span class="muted">(drag to orbit, scroll to zoom)</span></span>
+            <span id="siteBanner">Lunar Landing Zone <span class="muted">(drag to orbit, scroll to zoom)</span></span>
             <span id="statusBadge" class="badge">IN FLIGHT</span>
           </div>
           <div class="canvas-wrap">
@@ -110,8 +120,8 @@
               <span id="gearStatus" class="mono status-ok">GEAR DEPLOYED</span>
             </div>
             <div class="metrics-grid">
-              <div class="metric"><span class="m-label">Altitude y</span><span id="valAlt" class="m-val">40.0 m</span></div>
-              <div class="metric"><span class="m-label">Pad Offset x</span><span id="valX" class="m-val">0.00 m</span></div>
+              <div class="metric"><span class="m-label">Altitude (AGL)</span><span id="valAlt" class="m-val">40.0 m</span></div>
+              <div class="metric"><span class="m-label">Pad Offset &Delta;x</span><span id="valX" class="m-val">0.00 m</span></div>
               <div class="metric"><span class="m-label">Descent vy</span><span id="valVy" class="m-val">0.00 m/s</span></div>
               <div class="metric"><span class="m-label">Lateral vx</span><span id="valVx" class="m-val">0.00 m/s</span></div>
               <div class="metric"><span class="m-label">Pitch &theta;</span><span id="valTheta" class="m-val">0.00 rad</span></div>
@@ -154,7 +164,7 @@
       <div class="bench-grid">
         <div class="card panel">
           <div class="panel-header">
-            <h2>Current Episode Matrix (Recorded Lander2DEnv Rollouts)</h2>
+            <h2>Lunar Episode Matrix (Recorded Lander2DEnv Rollouts)</h2>
             <span class="muted">Click any row to load in 3D Replay</span>
           </div>
           <div class="table-wrap">
@@ -162,12 +172,12 @@
               <thead>
                 <tr>
                   <th>Stage</th>
+                  <th>Site</th>
                   <th>Arm</th>
                   <th>Fault</th>
                   <th>Outcome</th>
                   <th>Penalty / Bonus</th>
                   <th>Impact Vel</th>
-                  <th>Fuel Used</th>
                   <th>Steps</th>
                 </tr>
               </thead>

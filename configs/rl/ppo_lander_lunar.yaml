@@ -1,0 +1,16 @@
+experiment_name: ppo_lander2d_lunar
+base_config: configs/rl/ppo_lander.yaml
+mode: clean
+
+env:
+  terrain_mode: lunar
+  landing_sites: [mare_alpha, crater_beta, valley_gamma, polar_delta]
+  max_terrain_slope: 0.22
+  initial_altitude: 40.0
+  initial_x_range: [-10.0, 10.0]
+
+train:
+  total_timesteps: 1500000
+  n_envs: 4
+  checkpoint_freq: 100000
+  seeds: [0, 1, 2, 3, 4]

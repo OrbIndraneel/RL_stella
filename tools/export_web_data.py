@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Export real Lander2DEnv rollouts, detector traces, and Kaggle metrics for the 3D web showcase.
+"""Export real lunar Lander2DEnv rollouts, terrain/craters, and Kaggle metrics for the 3D web showcase.
 
 Usage:
   python tools/export_web_data.py
-  python tools/export_web_data.py --outputs-dir outputs/kaggle --ppo-steps 40000
+  python tools/export_web_data.py --outputs-dir outputs/kaggle --ppo-steps 16000
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from space_ai.fault_aware.detector_wrapper import DetectorWrapper, train_simulat
 from space_ai.fault_aware.fallback import build_fallback
 from space_ai.rl.envs.lander2d import Lander2DEnv
 from space_ai.rl.envs.sensors import CHANNEL_NAMES, N_SENSOR_CHANNELS
+from space_ai.rl.envs.terrain import LUNAR_SITES, LunarTerrain
 from space_ai.rl.faults import VALID_FAULT_TYPES, FaultInjectorWrapper
 
 
@@ -36,30 +37,42 @@ def _classify_penalty_reason(
     info: dict[str, Any],
     env_cfg: dict[str, Any],
 ) -> dict[str, Any]:
-    """Identify the exact terminal outcome and violated safety constraint."""
+    """Identify the exact terminal outcome and violated lunar safety constraint."""
     x, y, vx, vy, theta, _, _ = [float(v) for v in last_state]
+    target_x = float(info.get("target_x", 0.0))
+    slope = float(info.get("terrain_slope", 0.0))
     pad_hw = float(env_cfg.get("pad_half_width", 2.5))
     v_max = float(env_cfg.get("v_max", 1.5))
     theta_max = float(env_cfg.get("theta_max", 0.25))
+    max_slope = float(env_cfg.get("max_terrain_slope", 0.22))
 
     if info.get("landed", False):
         return {
             "outcome": "soft_landing",
             "penalty": 100.0,
             "headline": "+100.0 SOFT LANDING",
-            "reasons": ["Touchdown inside pad bounds within velocity and attitude limits."],
+            "reasons": [
+                f"Touchdown on {info.get('site_id', 'pad')} (|dx|={abs(x - target_x):.2f} m, |vy|={abs(vy):.2f} m/s)."
+            ],
         }
     if info.get("out_of_bounds", False):
         return {
             "outcome": "out_of_bounds",
             "penalty": -100.0,
             "headline": "-100.0 OUT OF BOUNDS PENALTY",
-            "reasons": [f"Exited flight corridor (x={x:.2f} m, y={y:.2f} m)."],
+            "reasons": [f"Exited lunar corridor (x={x:.2f} m, y={y:.2f} m)."],
         }
     if info.get("crashed", False):
         reasons: list[str] = []
-        if abs(x) > pad_hw:
-            reasons.append(f"Missed pad: |x| = {abs(x):.2f} m > {pad_hw:.2f} m")
+        dx = abs(x - target_x)
+        if dx > pad_hw:
+            reasons.append(
+                f"Missed pad ({info.get('site_id', '')}): |dx| = {dx:.2f} m > {pad_hw:.2f} m"
+            )
+        if abs(slope) > max_slope:
+            reasons.append(
+                f"Crater/ridge slope hazard: |slope| = {abs(slope):.2f} > {max_slope:.2f}"
+            )
         if abs(vy) > v_max:
             reasons.append(f"Hard vertical impact: |vy| = {abs(vy):.2f} m/s > {v_max:.2f} m/s")
         if abs(vx) > v_max:
@@ -92,9 +105,9 @@ class _ReferencePDController:
         self.a_main = float(env_cfg.get("main_thrust_accel", 6.0))
 
     def predict(self, obs: np.ndarray, deterministic: bool = True) -> tuple[np.ndarray, None]:
-        x, y, vx, vy, theta, omega, _ = [float(v) for v in np.asarray(obs).ravel()[:7]]
-        target_vy = -np.clip(0.22 * y + 0.70, 0.70, 3.8)
-        target_vx = -np.clip(0.32 * x, -2.8, 2.8)
+        x_rel, y_rel, vx, vy, theta, omega, _ = [float(v) for v in np.asarray(obs).ravel()[:7]]
+        target_vy = -np.clip(0.22 * y_rel + 0.70, 0.70, 3.8)
+        target_vx = -np.clip(0.32 * x_rel, -2.8, 2.8)
         target_theta = np.clip(-0.20 * (target_vx - vx), -0.35, 0.35)
 
         hover = self.g / max(1e-3, self.a_main * max(0.3, np.cos(theta)))
@@ -115,7 +128,7 @@ def _discover_trained_policy(search_root: Path) -> tuple[PPO | None, VecNormaliz
         model = PPO.load(str(p), device="cpu")
         vn = None
         if vn_path.exists():
-            dummy = DummyVecEnv([lambda: Monitor(Lander2DEnv())])
+            dummy = DummyVecEnv([lambda: Monitor(Lander2DEnv({"terrain_mode": "lunar"}))])
             vn = VecNormalize.load(str(vn_path), dummy)
             vn.training = False
             vn.norm_reward = False
@@ -128,7 +141,7 @@ def _train_demo_checkpoints(
     total_steps: int,
     seed: int = 0,
 ) -> tuple[dict[str, tuple[Any, VecNormalize | None]], DetectorWrapper]:
-    """Train local CPU early/mid PPO snapshots + calibrate DetectorWrapper on reference landings."""
+    """Train local CPU early/mid PPO snapshots + calibrate DetectorWrapper on lunar landings."""
     set_seed(seed)
 
     def _make() -> Monitor:
@@ -175,15 +188,14 @@ def _train_demo_checkpoints(
 
     vec_env.close()
 
-    # Use reference controller as converged demo fallback (replaced if Kaggle PPO checkpoint exists)
     ref_ctrl = _ReferencePDController(env_cfg)
     stages["converged"] = (ref_ctrl, None)
 
-    # Collect clean rollouts from reference controller to calibrate DetectorWrapper
     clean_seqs: list[np.ndarray] = []
     env = Lander2DEnv(env_cfg)
+    site_ids = list(LUNAR_SITES.keys())
     for ep in range(20):
-        obs, _ = env.reset(seed=100 + ep)
+        obs, _ = env.reset(seed=100 + ep, options={"site_id": site_ids[ep % len(site_ids)]})
         seq = [obs.copy()]
         done = False
         while not done:
@@ -207,8 +219,8 @@ def _train_demo_checkpoints(
         "channel_threshold_quantile": 0.97,
     }
     detector = train_simulator_detector(
-        clean_train_seqs=clean_seqs[:14],
-        clean_val_seqs=clean_seqs[14:],
+        clean_train_seqs=clean_seqs[:16],
+        clean_val_seqs=clean_seqs[16:],
         detector_cfg=det_cfg,
         seed=seed,
     )
@@ -216,17 +228,19 @@ def _train_demo_checkpoints(
 
 
 def _record_episode(
+    site_id: str,
     arm: str,
     fault_type: str,
     severity: str,
-    model: PPO,
+    model: Any,
     vec_norm: VecNormalize | None,
     detector: DetectorWrapper | None,
     env_cfg: dict[str, Any],
     faults_cfg: dict[str, Any],
     seed: int = 42,
+    frame_stride: int = 2,
 ) -> dict[str, Any]:
-    """Run one real Lander2DEnv episode and record step-by-step trajectory."""
+    """Run one real lunar Lander2DEnv episode and record step-by-step trajectory."""
     base_env = Lander2DEnv(env_cfg)
     has_fault = fault_type != "none"
     env = FaultInjectorWrapper(
@@ -251,13 +265,13 @@ def _record_episode(
         fallback_cfg={"kalman_process_noise": 0.05, "kalman_measurement_noise": 0.25},
     )
 
-    obs, info = env.reset(seed=seed)
+    obs, info = env.reset(seed=seed, options={"site_id": site_id})
     if detector is not None:
         detector.reset()
     est_obs = fallback.reset(obs)
     last_action = np.zeros(2, dtype=np.float32)
 
-    frames: list[dict[str, Any]] = []
+    all_frames: list[dict[str, Any]] = []
     cum_reward = 0.0
     done = False
     step = 0
@@ -290,27 +304,26 @@ def _record_episode(
         cum_reward += float(reward)
         act_applied = np.asarray(next_info.get("last_action", action), dtype=np.float64)
 
-        frames.append(
+        all_frames.append(
             {
                 "t": step,
-                "x": round(float(true_state[0]), 4),
-                "y": round(float(true_state[1]), 4),
-                "vx": round(float(true_state[2]), 4),
-                "vy": round(float(true_state[3]), 4),
-                "theta": round(float(true_state[4]), 4),
-                "omega": round(float(true_state[5]), 4),
-                "fuel": round(float(true_state[6]), 3),
-                "thrust": round(float(act_applied[0]), 4),
-                "torque": round(float(act_applied[1]), 4),
-                "reward": round(float(reward), 4),
-                "cum_reward": round(float(cum_reward), 3),
+                "x": round(float(true_state[0]), 3),
+                "y": round(float(true_state[1]), 3),
+                "vx": round(float(true_state[2]), 3),
+                "vy": round(float(true_state[3]), 3),
+                "theta": round(float(true_state[4]), 3),
+                "omega": round(float(true_state[5]), 3),
+                "fuel": round(float(true_state[6]), 2),
+                "thrust": round(float(act_applied[0]), 3),
+                "torque": round(float(act_applied[1]), 3),
+                "cum_reward": round(float(cum_reward), 2),
                 "fault_active": true_active,
                 "true_mask": true_mask.tolist(),
                 "detected": bool(flag),
                 "pred_mask": ch_flags.tolist(),
-                "det_score": round(float(det_score), 4),
-                "raw_y": round(float(obs[1]), 3),
-                "est_y": round(float(est_obs[1]), 3),
+                "det_score": round(float(det_score), 3),
+                "raw_y": round(float(obs[1]), 2),
+                "est_y": round(float(est_obs[1]), 2),
             }
         )
 
@@ -320,41 +333,39 @@ def _record_episode(
         done = term or trunc
         step += 1
 
-    # Record terminal frame cleanly
     final_state = np.asarray(info["true_state"], dtype=np.float64)
     verdict = _classify_penalty_reason(final_state, info, env_cfg)
-    frames.append(
-        {
-            "t": step,
-            "x": round(float(final_state[0]), 4),
-            "y": round(float(final_state[1]), 4),
-            "vx": round(float(final_state[2]), 4),
-            "vy": round(float(final_state[3]), 4),
-            "theta": round(float(final_state[4]), 4),
-            "omega": round(float(final_state[5]), 4),
-            "fuel": round(float(final_state[6]), 3),
-            "thrust": 0.0,
-            "torque": 0.0,
-            "reward": 0.0,
-            "cum_reward": round(float(cum_reward), 3),
-            "fault_active": bool(info.get("fault_active", False)),
-            "true_mask": np.asarray(
-                info.get("fault_mask", np.zeros(N_SENSOR_CHANNELS)), dtype=int
-            ).tolist(),
-            "detected": False,
-            "pred_mask": [0] * N_SENSOR_CHANNELS,
-            "det_score": frames[-1]["det_score"] if frames else 0.0,
-            "raw_y": round(float(obs[1]), 3),
-            "est_y": round(float(est_obs[1]), 3),
-        }
-    )
+    terminal_frame = {
+        "t": step,
+        "x": round(float(final_state[0]), 3),
+        "y": round(float(final_state[1]), 3),
+        "vx": round(float(final_state[2]), 3),
+        "vy": round(float(final_state[3]), 3),
+        "theta": round(float(final_state[4]), 3),
+        "omega": round(float(final_state[5]), 3),
+        "fuel": round(float(final_state[6]), 2),
+        "thrust": 0.0,
+        "torque": 0.0,
+        "cum_reward": round(float(cum_reward), 2),
+        "fault_active": bool(info.get("fault_active", False)),
+        "true_mask": np.asarray(
+            info.get("fault_mask", np.zeros(N_SENSOR_CHANNELS)), dtype=int
+        ).tolist(),
+        "detected": False,
+        "pred_mask": [0] * N_SENSOR_CHANNELS,
+        "det_score": all_frames[-1]["det_score"] if all_frames else 0.0,
+        "raw_y": round(float(obs[1]), 2),
+        "est_y": round(float(est_obs[1]), 2),
+    }
 
+    frames = all_frames[:: max(1, frame_stride)] + [terminal_frame]
     return {
+        "site_id": site_id,
         "arm": arm,
         "fault_type": fault_type,
         "severity": severity,
-        "n_steps": len(frames) - 1,
-        "det_threshold": round(float(detector.threshold), 4) if detector is not None else 0.68,
+        "n_steps": step,
+        "det_threshold": round(float(detector.threshold), 3) if detector is not None else 0.68,
         "impact_velocity": round(float(info.get("impact_velocity", 0.0)), 3),
         "fuel_used": round(float(info.get("fuel_used", 0.0)), 2),
         "cum_reward": round(float(cum_reward), 2),
@@ -404,13 +415,14 @@ def _collect_existing_summaries(search_root: Path) -> dict[str, Any]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--outputs-dir", type=str, default=None)
-    ap.add_argument("--ppo-steps", type=int, default=40000)
+    ap.add_argument("--ppo-steps", type=int, default=16000)
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
 
-    rl_cfg = load_config("configs/rl/ppo_lander.yaml")
+    rl_cfg = load_config("configs/rl/ppo_lander_lunar.yaml")
     faults_cfg = load_config("configs/rl/faults.yaml")
     env_cfg = deepcopy(rl_cfg.get("env", {}))
+    env_cfg["terrain_mode"] = "lunar"
 
     search_root = Path(args.outputs_dir) if args.outputs_dir else outputs_dir()
     trained_m, trained_vn, model_src = _discover_trained_policy(search_root)
@@ -422,50 +434,58 @@ def main() -> None:
             trained_vn if trained_vn is not None else stages["converged"][1],
         )
 
+    terrain = LunarTerrain(
+        mode="lunar", world_half_width=float(env_cfg.get("world_half_width", 40.0))
+    )
     rollouts: dict[str, Any] = {}
     fault_choices = ["none", *VALID_FAULT_TYPES]
     arms = ["A0", "A1", "A2", "A3"]
+    site_ids = list(LUNAR_SITES.keys())
 
     for stage_name, (m, vn) in stages.items():
         rollouts[stage_name] = {}
-        # Nominal + all fault types at medium/high severity for clear demonstration
-        for arm in arms:
-            rollouts[stage_name][arm] = {}
-            for ft in fault_choices:
-                sev = "high" if ft in {"drift", "scale_bias", "noise_burst"} else "medium"
-                ep_data = _record_episode(
-                    arm=arm,
-                    fault_type=ft,
-                    severity=sev,
-                    model=m,
-                    vec_norm=vn,
-                    detector=detector,
-                    env_cfg=env_cfg,
-                    faults_cfg=faults_cfg,
-                    seed=args.seed + 3,
-                )
-                rollouts[stage_name][arm][ft] = ep_data
+        for site_id in site_ids:
+            rollouts[stage_name][site_id] = {}
+            for arm in arms:
+                rollouts[stage_name][site_id][arm] = {}
+                for ft in fault_choices:
+                    sev = "high" if ft in {"drift", "scale_bias", "noise_burst"} else "medium"
+                    rollouts[stage_name][site_id][arm][ft] = _record_episode(
+                        site_id=site_id,
+                        arm=arm,
+                        fault_type=ft,
+                        severity=sev,
+                        model=m,
+                        vec_norm=vn,
+                        detector=detector,
+                        env_cfg=env_cfg,
+                        faults_cfg=faults_cfg,
+                        seed=args.seed + 3,
+                        frame_stride=2,
+                    )
 
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "policy_source": (
             model_src
             if trained_m is not None
-            else f"reference_controller_demo + early/mid_ppo_{args.ppo_steps}_steps"
+            else f"lunar_reference_demo + early/mid_ppo_{args.ppo_steps}_steps"
         ),
         "channels": list(CHANNEL_NAMES),
         "env_limits": {
             "pad_half_width": float(env_cfg.get("pad_half_width", 2.5)),
             "v_max": float(env_cfg.get("v_max", 1.5)),
             "theta_max": float(env_cfg.get("theta_max", 0.25)),
+            "max_terrain_slope": float(env_cfg.get("max_terrain_slope", 0.22)),
         },
+        "terrain": terrain.profile(step=0.5),
         "rollouts": rollouts,
         "summaries": _collect_existing_summaries(search_root),
     }
 
     out_file = ensure_dir(project_root() / "web" / "data") / "rollouts.json"
     out_file.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
-    print(f"Exported web showcase data to {out_file}")
+    print(f"Exported lunar web showcase data to {out_file}")
 
 
 if __name__ == "__main__":
