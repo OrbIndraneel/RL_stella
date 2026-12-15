@@ -8,6 +8,7 @@ Usage:
   python tools/kaggle_run.py status [--tag rl]
   python tools/kaggle_run.py pull   [--tag rl]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -35,7 +36,7 @@ FAIL = re.compile(
     re.I,
 )
 
-RUNNER = '''import json, os, shutil, subprocess, sys
+RUNNER = """import importlib.util, json, os, shutil, subprocess, sys
 from pathlib import Path
 
 JOB = json.loads(__JOB__)
@@ -49,14 +50,20 @@ if src is None:
     raise SystemExit("code dataset not found under /kaggle/input")
 code = Path("/tmp/code")
 shutil.copytree(src, code, dirs_exist_ok=True)
-subprocess.check_call([sys.executable, "-m", "pip", "install", "-q", "-e", str(code)])
+subprocess.check_call(
+    [sys.executable, "-m", "pip", "install", "--no-build-isolation", "--no-deps", "-e", str(code)]
+)
+if JOB and JOB[0].startswith(("rl.", "fault_aware.")):
+    missing = [pkg for pkg in ("gymnasium", "stable_baselines3") if importlib.util.find_spec(pkg) is None]
+    if missing:
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-build-isolation", *missing])
 out = WORK / "outputs"
 out.mkdir(exist_ok=True)
 env = {**os.environ, "SPACE_AI_DATA_DIR": "/tmp/data", "PYTHONUNBUFFERED": "1"}
 subprocess.check_call(
     [sys.executable, "-m", "space_ai.cli", *JOB, "--out", str(out)], env=env, cwd=str(code)
 )
-'''
+"""
 
 
 def load_env() -> None:
@@ -119,9 +126,7 @@ def sync() -> None:
             shutil.copy2(s, d / item)
     ref = f"{user}/{CODE_SLUG}"
     (d / "dataset-metadata.json").write_text(
-        json.dumps(
-            {"title": CODE_SLUG, "id": ref, "licenses": [{"name": "CC0-1.0"}]}, indent=2
-        )
+        json.dumps({"title": CODE_SLUG, "id": ref, "licenses": [{"name": "CC0-1.0"}]}, indent=2)
     )
     msg = f"sync {datetime.now():%Y-%m-%d %H:%M:%S}"
     rc, text = kaggle("datasets", "version", "-p", str(d), "-m", msg, "--dir-mode", "zip")
@@ -152,7 +157,10 @@ def push(job: list[str], gpu: bool, tag: str | None) -> None:
         "is_private": True,
         "enable_gpu": gpu,
         "enable_internet": True,
-        "dataset_sources": [f"{user}/{CODE_SLUG}"],
+        "dataset_sources": [
+            f"{user}/{CODE_SLUG}",
+            "patrickfleith/nasa-anomaly-detection-dataset-smap-msl",
+        ],
         "competition_sources": [],
         "kernel_sources": [],
     }
@@ -201,7 +209,11 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("sync")
     r = sub.add_parser("run")
-    r.add_argument("--job", required=True, help='e.g. "telemetry.train --config configs/telemetry/lstm_ae.yaml"')
+    r.add_argument(
+        "--job",
+        required=True,
+        help='e.g. "telemetry.train --config configs/telemetry/lstm_ae.yaml"',
+    )
     r.add_argument("--cpu", action="store_true", help="no GPU (use for RL)")
     r.add_argument("--no-sync", action="store_true")
     r.add_argument("--no-wait", action="store_true")

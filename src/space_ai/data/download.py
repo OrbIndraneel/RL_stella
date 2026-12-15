@@ -189,16 +189,18 @@ def download_smap_msl(
             logger.info("Using verified cached dataset at %s", root)
         return root
 
-    kaggle_mount = Path("/kaggle/input/nasa-anomaly-detection-dataset-smap-msl")
-    if kaggle_mount.is_dir() and _ingest_directory(kaggle_mount, root):
-        manifest = build_manifest(root)
-        manifest["synthetic"] = False
-        manifest["source"] = str(kaggle_mount)
-        save_json(manifest, root / "manifest.json")
-        if verify_manifest(root):
-            if logger:
-                logger.info("Ingested Kaggle input dataset into %s", root)
-            return root
+    kaggle_in = Path("/kaggle/input")
+    if kaggle_in.is_dir():
+        for cand in kaggle_in.rglob("labeled_anomalies.csv"):
+            if _ingest_directory(cand.parent, root):
+                manifest = build_manifest(root)
+                manifest["synthetic"] = False
+                manifest["source"] = str(cand.parent)
+                save_json(manifest, root / "manifest.json")
+                if verify_manifest(root):
+                    if logger:
+                        logger.info("Ingested Kaggle input dataset into %s", root)
+                    return root
 
     zip_path = root / "data.zip"
     labels_path = root / "labeled_anomalies.csv"
