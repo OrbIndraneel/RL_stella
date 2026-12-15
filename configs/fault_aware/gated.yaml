@@ -1,0 +1,35 @@
+experiment_name: fault_aware_gated
+rl_config: configs/rl/ppo_lander.yaml
+faults_config: configs/rl/faults.yaml
+
+detector:
+  model_name: lstm_ae # lstm_forecaster | lstm_ae | tcn_ae
+  window_size: 32
+  hidden_size: 32
+  latent_dim: 16
+  num_layers: 1
+  epochs: 15
+  batch_size: 64
+  lr: 0.001
+  target_far: 0.02
+  clean_rollout_episodes: 40
+  faulty_val_episodes: 30
+  smoothing_window: 3
+  channel_threshold_quantile: 0.98
+
+fallback:
+  kalman_process_noise: 0.05
+  kalman_measurement_noise: 0.25
+  alpha_beta_alpha: 0.45
+  alpha_beta_beta: 0.15
+
+experiment:
+  arms: [A0, A1, A2, A3, A4]
+  fault_types: [noise_burst, drift, stuck_at, dropout, scale_bias]
+  severities: [low, medium, high]
+  seeds: [0, 1, 2, 3, 4]
+  eval_episodes: 100
+  bootstrap_resamples: 1000
+  rl_train_timesteps_for_eval: 1500000
+  clean_policy_dir: null
+  flag_policy_dir: null

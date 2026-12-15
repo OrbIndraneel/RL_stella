@@ -1,0 +1,33 @@
+fault_types:
+  - noise_burst
+  - drift
+  - stuck_at
+  - dropout
+  - scale_bias
+
+episode_prob: 1.0
+max_faults_per_episode: 1
+channels: [0, 1, 2, 3, 4, 5] # exclude fuel (6) by default so attitude/nav faults dominate
+n_faulty_channels: [1, 2]
+onset_range: [40, 320]
+duration_range: [50, 250]
+
+severities:
+  low:
+    noise_burst_std: 1.5
+    drift_rate: 0.04
+    stuck_offset: 0.0
+    dropout_mode: hold
+    scale_factor: 1.35
+  medium:
+    noise_burst_std: 4.0
+    drift_rate: 0.12
+    stuck_offset: 0.0
+    dropout_mode: zero
+    scale_factor: 2.0
+  high:
+    noise_burst_std: 9.0
+    drift_rate: 0.30
+    stuck_offset: 0.5
+    dropout_mode: zero
+    scale_factor: 3.5

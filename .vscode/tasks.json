@@ -1,0 +1,58 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Kaggle: sync code",
+      "type": "shell",
+      "command": "python tools/kaggle_run.py sync",
+      "problemMatcher": []
+    },
+    {
+      "label": "Kaggle: run GPU job",
+      "type": "shell",
+      "command": "python tools/kaggle_run.py run --job \"${input:gpuJob}\"",
+      "problemMatcher": []
+    },
+    {
+      "label": "Kaggle: run CPU job (RL)",
+      "type": "shell",
+      "command": "python tools/kaggle_run.py run --cpu --tag rl --job \"${input:cpuJob}\"",
+      "problemMatcher": []
+    },
+    {
+      "label": "Kaggle: status",
+      "type": "shell",
+      "command": "python tools/kaggle_run.py status",
+      "problemMatcher": []
+    },
+    {
+      "label": "Kaggle: pull latest outputs",
+      "type": "shell",
+      "command": "python tools/kaggle_run.py pull",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "gpuJob",
+      "type": "pickString",
+      "description": "GPU job",
+      "options": [
+        "telemetry.train --config configs/telemetry/telemanom.yaml",
+        "telemetry.train --config configs/telemetry/lstm_ae.yaml",
+        "telemetry.train --config configs/telemetry/tcn_ae.yaml"
+      ],
+      "default": "telemetry.train --config configs/telemetry/lstm_ae.yaml"
+    },
+    {
+      "id": "cpuJob",
+      "type": "pickString",
+      "description": "CPU job",
+      "options": [
+        "rl.train --config configs/rl/ppo_lander.yaml",
+        "fault_aware.run --config configs/fault_aware/gated.yaml"
+      ],
+      "default": "rl.train --config configs/rl/ppo_lander.yaml"
+    }
+  ]
+}

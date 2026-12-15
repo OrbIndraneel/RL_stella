@@ -1,0 +1,298 @@
+% =====================================================================
+% Fault-Aware RL Spacecraft Landing with Telemetry Anomaly Detection
+% IEEE conference format (IEEEtran). Compile: pdflatex, bibtex (or use
+% the embedded thebibliography below), pdflatex, pdflatex.
+% Typical limit: 6 pages + references. CHECK your venue's call for papers.
+% Red "TBD" marks values you fill in after experiments finish.
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\newcommand{\tbd}{\textcolor{red}{\textbf{TBD}}}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+% ---------------------------------------------------------------------
+% TITLE AND AUTHORS
+% ---------------------------------------------------------------------
+\title{Fault-Aware Reinforcement Learning for Spacecraft Landing:\\
+Telemetry Anomaly Detection as an Online Safety Gate}
+
+\author{\IEEEauthorblockN{Indraneel}
+\IEEEauthorblockA{\textit{Department of Computer Science} \\
+\textit{ITM SLS Baroda University}\\
+Vadodara, India \\
+your.email@example.com}
+}
+
+\maketitle
+
+% ---------------------------------------------------------------------
+% ABSTRACT: one paragraph, 150-250 words, no citations, no equations,
+% no abbreviations left undefined. Order: problem, gap, method,
+% result (with numbers), implication.
+% ---------------------------------------------------------------------
+\begin{abstract}
+Autonomous spacecraft depend on sensor streams that can silently degrade through noise bursts, drift, stuck values, or dropouts. Reinforcement learning (RL) controllers trained on clean sensors often fail under such faults, and anomaly detectors for spacecraft telemetry are usually evaluated offline, apart from any control loop. This paper couples the two. We train recurrent and convolutional telemetry anomaly detectors on NASA SMAP and MSL data, adapt the best detector to the sensor streams of a custom two-dimensional lander simulator, and use it online to gate faulty sensor channels, replacing flagged readings with a fallback estimate. We evaluate five configurations (no detector, oracle detector, and learned detector with three fallback strategies) across five fault types, three severities, and five random seeds. The learned detector reaches a strict F1 of \tbd{} on SMAP/MSL and a detection latency of \tbd{} steps in simulation. Gating raises landing success under faults from \tbd{}\% to \tbd{}\% relative to an ungated PPO policy, closing \tbd{}\% of the gap to the oracle. Results hold only for our simulator and fault models, but they show that a detector trained for offline telemetry monitoring can serve as a practical safety layer for learned controllers.
+\end{abstract}
+
+\begin{IEEEkeywords}
+anomaly detection, reinforcement learning, spacecraft telemetry, fault tolerance, autonomous landing, time series
+\end{IEEEkeywords}
+
+% ---------------------------------------------------------------------
+% I. INTRODUCTION: ~0.75 page. Context -> problem -> gap -> idea ->
+% contributions -> paper roadmap.
+% ---------------------------------------------------------------------
+\section{Introduction}
+Autonomous landing and proximity operations require controllers that act on noisy, imperfect sensor data. Learned controllers trained with RL can match or exceed hand-designed ones in simulation, yet they usually assume sensors behave as they did during training. A single drifting or frozen sensor can push the policy into states it never saw.
+
+Spacecraft health monitoring has a long record of anomaly detection on telemetry, including LSTM-based forecasting with dynamic thresholding \cite{hundman2018}. These detectors are normally assessed offline against labelled anomaly segments, not by their effect on a closed-loop controller. Meanwhile, the benchmarks used for such evaluation have known weaknesses \cite{wu2023}.
+
+\textbf{Research question.} Does an online telemetry anomaly detector, used as a gate with a fallback estimator, improve landing success of an RL controller under sensor faults?
+
+\textbf{Contributions.}
+\begin{enumerate}
+\item A benchmark of LSTM-forecasting, LSTM-autoencoder, and TCN-autoencoder detectors on SMAP/MSL, reported with both point-adjusted and strict metrics.
+\item A fault-injection framework for a 2D lander simulator covering five fault types with ground-truth labels.
+\item A detector-gated control architecture with three fallback strategies, and a controlled comparison against ungated and oracle baselines.
+\item An open, seeded, configuration-driven codebase that reproduces all results.
+\end{enumerate}
+
+The rest of the paper is organised as follows. Section~II reviews related work, Section~III formulates the problem and method, Section~IV describes the experimental setup, Section~V presents results, Section~VI discusses limitations, and Section~VII concludes.
+
+% ---------------------------------------------------------------------
+% II. RELATED WORK: ~0.5 page. Three short groups, end each with how
+% your work differs.
+% ---------------------------------------------------------------------
+\section{Related Work}
+\subsection{Spacecraft Telemetry Anomaly Detection}
+Hundman et~al.\ introduced LSTM forecasting with nonparametric dynamic thresholding on SMAP and MSL \cite{hundman2018}. Later work uses stochastic recurrent models \cite{su2019} and temporal convolutional networks \cite{bai2018}. Wu and Keogh argue that common benchmarks, including point-adjusted scoring, can overstate progress \cite{wu2023}. We therefore report strict and event-wise metrics alongside point-adjusted ones.
+
+\subsection{Robust and Safe Reinforcement Learning}
+Policy-gradient methods such as PPO \cite{schulman2017} are widely used for continuous control. Robustness to observation perturbations is commonly pursued through adversarial or noise-augmented training. Our approach instead keeps the policy unchanged and adds an external detection-and-fallback layer.
+
+\subsection{Fault Detection in Control Systems}
+Classical fault detection and isolation relies on residual generation from analytical models and filters. We borrow this idea in the dynamics-based fallback, and replace hand-built residual logic with a learned detector.
+
+% ---------------------------------------------------------------------
+% III. METHOD: ~1.5 pages. Notation first, then each block.
+% ---------------------------------------------------------------------
+\section{Problem Formulation and Method}
+\subsection{System Overview}
+Fig.~\ref{fig:arch} shows the pipeline. Sensor readings pass through a fault injector, a sliding-window detector, and a fallback module before reaching the policy.
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.92\columnwidth}{\centering\vspace{1.2cm}
+Architecture diagram: environment $\rightarrow$ sensors $\rightarrow$ fault injector $\rightarrow$ window buffer $\rightarrow$ detector $\rightarrow$ fallback $\rightarrow$ policy $\rightarrow$ action\vspace{1.2cm}}}
+% Replace with: \includegraphics[width=\columnwidth]{fig_architecture.pdf}
+\caption{Fault-aware control pipeline. The ground-truth fault label is used only to train and score the detector, never given to the policy.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Telemetry Anomaly Detectors}
+Let $\mathbf{x}_t \in \mathbb{R}^{d}$ be the sensor vector at step $t$ and $W$ the window length.
+
+\textit{LSTM forecaster.} A recurrent network predicts $\hat{\mathbf{x}}_{t+1}$ from $\mathbf{x}_{t-W+1:t}$. The error is
+\begin{equation}
+e_t = \lVert \mathbf{x}_t - \hat{\mathbf{x}}_t \rVert_1, \qquad s_t = \alpha e_t + (1-\alpha) s_{t-1},
+\end{equation}
+where $s_t$ is the exponentially smoothed score.
+
+\textit{Autoencoders.} LSTM and TCN autoencoders reconstruct a window, and the score is the reconstruction error $\lVert \mathbf{X}_{t-W+1:t} - \hat{\mathbf{X}}_{t-W+1:t} \rVert_2^2$. The TCN uses dilated causal convolutions so no future samples are used.
+
+\textit{Dynamic threshold.} Following \cite{hundman2018}, the threshold is
+\begin{equation}
+\epsilon = \mu(s) + z\,\sigma(s),
+\end{equation}
+with $z$ chosen to maximise the relative drop in mean and standard deviation after removing values above $\epsilon$, penalised by the number of flagged points and segments. Isolated weak flags are pruned.
+
+\subsection{Lander Simulator and Fault Models}
+The state is $(x, y, v_x, v_y, \theta, \omega, m_f)$ with Euler step $\Delta t = 0.02$\,s. The action is main thrust $u_1 \in [0,1]$ and torque $u_2 \in [-1,1]$. The policy observes sensors
+\begin{equation}
+\mathbf{y}_t = h(\mathbf{s}_t) + \boldsymbol{\eta}_t, \quad \boldsymbol{\eta}_t \sim \mathcal{N}(0, \Sigma).
+\end{equation}
+The reward combines progress toward the pad, penalties on velocity, tilt and fuel, a terminal landing bonus, and a crash penalty. Table~\ref{tab:faults} lists the fault models.
+
+\begin{table}[t]
+\caption{Injected Sensor Fault Models}
+\label{tab:faults}
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Fault & Effect on channel $i$ & Parameters \\
+\midrule
+Noise burst & $y_i + \mathcal{N}(0,\sigma_f^2)$ & $\sigma_f$, duration \\
+Drift & $y_i + \beta (t - t_0)$ & $\beta$, onset $t_0$ \\
+Stuck-at & $y_i = y_i(t_0)$ & onset $t_0$ \\
+Dropout & $y_i = 0$ or hold & probability \\
+Scale bias & $\gamma\, y_i$ & $\gamma$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{RL Controller}
+We train PPO \cite{schulman2017} with the clipped objective
+\begin{equation}
+L^{\mathrm{CLIP}}(\phi) = \mathbb{E}_t\!\left[\min\!\big(r_t(\phi)\hat{A}_t,\ \mathrm{clip}(r_t(\phi),1-\varepsilon,1+\varepsilon)\hat{A}_t\big)\right],
+\end{equation}
+using the Stable-Baselines3 implementation \cite{raffin2021} on a Gymnasium environment \cite{towers2024}.
+
+\subsection{Detector-Gated Control and Fallbacks}
+At each step the detector outputs a flag $f_t^{(i)} \in \{0,1\}$ per channel. A fallback produces the corrected reading $\tilde{y}_t^{(i)}$:
+\begin{equation}
+\tilde{y}_t^{(i)} =
+\begin{cases}
+y_t^{(i)} & f_t^{(i)} = 0\\
+g\!\left(\tilde{y}_{1:t-1}, u_{1:t-1}\right) & f_t^{(i)} = 1
+\end{cases}
+\end{equation}
+where $g$ is one of: (F1) hold last unflagged value, (F2) a dynamics-based filter prediction, or (F3) pass the flag bits to the policy as extra observations.
+
+% ---------------------------------------------------------------------
+% IV. EXPERIMENTAL SETUP: ~1 page. Everything needed to reproduce.
+% ---------------------------------------------------------------------
+\section{Experimental Setup}
+\subsection{Datasets and Training}
+SMAP and MSL telemetry are used with the original train/test split; scalers are fit on training data only. Detector hyperparameters appear in Table~\ref{tab:hyper}. The PPO policy uses two hidden layers of 64 units, \tbd{} training steps, and seeds 0--4.
+
+\begin{table}[t]
+\caption{Main Hyperparameters}
+\label{tab:hyper}
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+Parameter & Value \\
+\midrule
+Window length $W$ & \tbd{} \\
+LSTM layers / units & 2 / 80 \\
+Optimiser, learning rate & \tbd{} \\
+Smoothing factor $\alpha$ & \tbd{} \\
+PPO clip $\varepsilon$ & \tbd{} \\
+PPO total steps & \tbd{} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Compared Configurations}
+Table~\ref{tab:arms} lists the five arms. Each is evaluated on 5 fault types $\times$ 3 severities $\times$ 5 seeds $\times$ 100 episodes.
+
+\begin{table}[t]
+\caption{Experimental Arms}
+\label{tab:arms}
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Arm & Detector & Fallback \\
+\midrule
+A0 & none & none \\
+A1 & oracle & hold last good \\
+A2 & learned & hold last good \\
+A3 & learned & dynamics estimate \\
+A4 & learned & flag in observation \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Metrics}
+Detection: point-adjusted F1, strict F1, event-wise precision and recall, and detection latency. Control: landing success rate, impact velocity, and fuel use. We report means with 95\% bootstrap confidence intervals and paired comparisons against A0.
+
+\subsection{Implementation}
+Experiments ran on a free cloud GPU/CPU tier. All code, configurations, and seeds are available at \tbd{}.
+
+% ---------------------------------------------------------------------
+% V. RESULTS AND DISCUSSION: ~1.5 pages. Each table/figure gets a
+% sentence stating the finding, not just a description.
+% ---------------------------------------------------------------------
+\section{Results and Discussion}
+\subsection{Anomaly Detection on SMAP/MSL}
+Table~\ref{tab:det} compares the three detectors. \tbd{} achieves the best strict F1, while point-adjusted scores are higher for all models, which illustrates the inflation discussed in \cite{wu2023}.
+
+\begin{table}[t]
+\caption{Detection Results on SMAP/MSL (mean $\pm$ std over 3 seeds)}
+\label{tab:det}
+\centering
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Model & F1$_{\mathrm{PA}}$ & F1$_{\mathrm{strict}}$ & Event P/R & Latency \\
+\midrule
+LSTM forecaster & \tbd & \tbd & \tbd & \tbd \\
+LSTM-AE & \tbd & \tbd & \tbd & \tbd \\
+TCN-AE & \tbd & \tbd & \tbd & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Landing Performance Under Faults}
+Table~\ref{tab:land} gives landing success per arm. Fig.~\ref{fig:success} breaks it down by fault type.
+
+\begin{table}[t]
+\caption{Landing Success Rate Under Faults (\%, 95\% CI)}
+\label{tab:land}
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Arm & Success rate & Impact velocity \\
+\midrule
+A0 & \tbd & \tbd \\
+A1 & \tbd & \tbd \\
+A2 & \tbd & \tbd \\
+A3 & \tbd & \tbd \\
+A4 & \tbd & \tbd \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\fbox{\parbox{0.92\columnwidth}{\centering\vspace{1.2cm}Grouped bar chart: success rate per fault type and arm\vspace{1.2cm}}}
+% Replace with: \includegraphics[width=\columnwidth]{fig_success.pdf}
+\caption{Landing success rate by fault type for each arm. Error bars show 95\% bootstrap confidence intervals.}
+\label{fig:success}
+\end{figure}
+
+\subsection{Ablation and Analysis}
+Discuss: (i) which fault types benefit most, (ii) effect of detection latency on landing outcome, (iii) false alarms and their cost, (iv) gap between learned and oracle detectors, (v) which fallback works best and why.
+
+% ---------------------------------------------------------------------
+% VI. LIMITATIONS: ~0.25 page. Honest and specific. Reviewers reward it.
+% ---------------------------------------------------------------------
+\section{Limitations}
+Results are from a simplified 2D simulator with synthetic faults and do not transfer directly to real spacecraft. SMAP/MSL labels are imperfect. The detector is retrained on simulator data, so its performance depends on the fault distribution seen in training. Compute limits restricted training budget and the number of seeds.
+
+% ---------------------------------------------------------------------
+% VII. CONCLUSION: ~0.25 page. Restate answer to the research question
+% with numbers, then 2-3 concrete future-work items.
+% ---------------------------------------------------------------------
+\section{Conclusion and Future Work}
+We showed that \tbd{} (answer the research question here with numbers). Future work includes higher-fidelity 3D dynamics, learned fallbacks, uncertainty-aware gating, and validation on hardware-in-the-loop data.
+
+\section*{Acknowledgment}
+The author thanks \tbd{} (supervisor, institution, compute providers, dataset providers).
+
+% ---------------------------------------------------------------------
+% REFERENCES: IEEE numeric style, ordered by first citation.
+% VERIFY every entry (volume, pages, year) against the source before
+% submission.
+% ---------------------------------------------------------------------
+\begin{thebibliography}{00}
+\bibitem{hundman2018} K. Hundman, V. Constantinou, C. Laporte, I. Colwell, and T. Soderstrom, ``Detecting spacecraft anomalies using LSTMs and nonparametric dynamic thresholding,'' in \textit{Proc. 24th ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining}, 2018, pp. 387--395.
+\bibitem{wu2023} R. Wu and E. J. Keogh, ``Current time series anomaly detection benchmarks are flawed and are creating the illusion of progress,'' \textit{IEEE Trans. Knowl. Data Eng.}, vol. 35, no. 3, pp. 2421--2429, 2023.
+\bibitem{su2019} Y. Su, Y. Zhao, C. Niu, R. Liu, W. Sun, and D. Pei, ``Robust anomaly detection for multivariate time series through stochastic recurrent neural network,'' in \textit{Proc. 25th ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining}, 2019, pp. 2828--2837.
+\bibitem{bai2018} S. Bai, J. Z. Kolter, and V. Koltun, ``An empirical evaluation of generic convolutional and recurrent networks for sequence modeling,'' 2018, arXiv:1803.01271.
+\bibitem{schulman2017} J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov, ``Proximal policy optimization algorithms,'' 2017, arXiv:1707.06347.
+\bibitem{raffin2021} A. Raffin et al., ``Stable-Baselines3: Reliable reinforcement learning implementations,'' \textit{J. Mach. Learn. Res.}, vol. 22, no. 268, pp. 1--8, 2021.
+\bibitem{towers2024} M. Towers et al., ``Gymnasium: A standard interface for reinforcement learning environments,'' 2024, arXiv:2407.17032.
+\end{thebibliography}
+
+\end{document}

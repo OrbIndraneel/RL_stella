@@ -1,0 +1,28 @@
+# Kaggle execution defaults
+code_slug: space-ai-code
+kernel_slug: space-ai-train
+poll_seconds: 20
+default_timeout_min: 600
+
+tasks:
+  data.download:
+    gpu: false
+    tag: data
+  telemetry.train:
+    gpu: true
+    tag: telemetry
+  telemetry.evaluate:
+    gpu: true
+    tag: telemetry-eval
+  rl.train:
+    gpu: false
+    tag: rl
+  rl.evaluate:
+    gpu: false
+    tag: rl-eval
+  fault_aware.run:
+    gpu: false
+    tag: fault-aware
+  report.build:
+    gpu: false
+    tag: report

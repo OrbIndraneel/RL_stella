@@ -1,0 +1,22 @@
+experiment_name: fault_aware_ablations
+base_config: configs/fault_aware/gated.yaml
+
+detector:
+  model_name: tcn_ae
+  window_size: 32
+  hidden_channels: 32
+  latent_dim: 16
+  kernel_size: 3
+  dilations: [1, 2, 4]
+  epochs: 15
+  target_far: 0.02
+  clean_rollout_episodes: 40
+  faulty_val_episodes: 30
+
+experiment:
+  arms: [A0, A1, A2, A3, A4]
+  fault_types: [noise_burst, drift, stuck_at, dropout, scale_bias]
+  severities: [low, medium, high]
+  seeds: [0, 1, 2, 3, 4]
+  eval_episodes: 100
+  bootstrap_resamples: 1000

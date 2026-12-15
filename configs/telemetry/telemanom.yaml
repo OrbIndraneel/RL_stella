@@ -1,0 +1,36 @@
+experiment_name: telemanom_smap_msl
+dataset: SMAP_MSL
+channels: null # null = all channels in labeled_anomalies.csv
+
+data:
+  window_size: 250
+  horizon: 1
+  step_size: 1
+  val_fraction: 0.15
+  scaler: standard # fit on train split only
+
+model:
+  name: lstm_forecaster
+  n_channels: null # inferred from data
+  hidden_size: 80
+  num_layers: 2
+  dropout: 0.3
+
+train:
+  epochs: 35
+  batch_size: 64
+  lr: 0.001
+  weight_decay: 0.0
+  early_stopping_patience: 6
+  grad_clip: 1.0
+  seeds: [0, 1, 2]
+  device: auto
+
+thresholding:
+  method: dynamic
+  smoothing_window: 30
+  window_size: 2100
+  z_range: [2.5, 10.0, 0.5]
+  p_min: 0.13
+  min_percent: 0.1
+  percentile: 99.0
