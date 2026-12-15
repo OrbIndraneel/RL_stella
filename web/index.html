@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RL_stella — 3D Fault-Aware Spacecraft Control</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>RL_stella <span class="muted">// Fault-Aware Spacecraft Control</span></h1>
+        <p class="subtitle">3D Lander &amp; Satellite Gear Replay, Online Anomaly Gating, and Penalty Diagnostics</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="policySourceBadge" class="pill">Loading rollouts...</span>
+      <nav class="tabs">
+        <button class="tab active" data-tab="flight">3D Flight &amp; Crash Replay</button>
+        <button class="tab" data-tab="benchmarks">Training &amp; Benchmarks</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- TAB 1: 3D FLIGHT & CRASH REPLAY -->
+    <section id="tab-flight" class="tab-panel active">
+      <div class="controls-bar card">
+        <div class="controls-group">
+          <label class="field">
+            <span>Control Arm</span>
+            <select id="armSelect">
+              <option value="A0">A0: Ungated PPO (No Detector)</option>
+              <option value="A1">A1: Oracle Gate + Hold-Last-Good</option>
+              <option value="A2">A2: Learned Detector + Hold-Last-Good</option>
+              <option value="A3" selected>A3: Learned Detector + Dynamics Kalman</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Injected Fault</span>
+            <select id="faultSelect">
+              <option value="none">None (Nominal)</option>
+              <option value="drift" selected>Drift (Linear Ramp)</option>
+              <option value="stuck_at">Stuck-At (Frozen)</option>
+              <option value="noise_burst">Noise Burst</option>
+              <option value="scale_bias">Scale Bias</option>
+              <option value="dropout">Dropout</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>PPO Stage</span>
+            <select id="stageSelect">
+              <option value="early">Early Checkpoint</option>
+              <option value="mid">Mid Training</option>
+              <option value="converged" selected>Converged Policy</option>
+            </select>
+          </label>
+
+          <label class="field">
+            <span>Speed</span>
+            <select id="speedSelect">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="controls-group">
+          <button id="playBtn" class="btn primary">Pause</button>
+          <button id="replayBtn" class="btn">Replay</button>
+          <button id="camBtn" class="btn">Reset Cam</button>
+          <label class="toggle"><input id="followToggle" type="checkbox" checked /> Follow Lander</label>
+          <label class="toggle"><input id="ghostToggle" type="checkbox" checked /> Ghost A0 Path</label>
+          <label class="toggle"><input id="gearToggle" type="checkbox" checked /> Deploy Gear</label>
+        </div>
+      </div>
+
+      <div class="workspace-grid">
+        <!-- 3D Viewport Card -->
+        <div class="card viewport-card">
+          <div class="card-header">
+            <span>3D Spacecraft &amp; Landing Pad Viewport <span class="muted">(drag to orbit, scroll to zoom)</span></span>
+            <span id="statusBadge" class="badge">IN FLIGHT</span>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="sceneCanvas"></canvas>
+            <!-- Terminal Penalty / Landing Remark Overlay -->
+            <div id="verdictOverlay" class="verdict-overlay hidden">
+              <div id="verdictHeadline" class="verdict-headline"></div>
+              <ul id="verdictReasons" class="verdict-reasons"></ul>
+            </div>
+          </div>
+          <div class="scrubber-bar">
+            <span id="stepLabel" class="mono">Step 0 / 0</span>
+            <input id="scrubber" type="range" min="0" max="100" value="0" />
+            <span id="rewardLabel" class="mono">Reward: 0.0</span>
+          </div>
+        </div>
+
+        <!-- Telemetry & Diagnostics Sidebar -->
+        <div class="sidebar-stack">
+          <div class="card panel">
+            <div class="panel-header">
+              <h2>Flight State &amp; Landing Gear</h2>
+              <span id="gearStatus" class="mono status-ok">GEAR DEPLOYED</span>
+            </div>
+            <div class="metrics-grid">
+              <div class="metric"><span class="m-label">Altitude y</span><span id="valAlt" class="m-val">40.0 m</span></div>
+              <div class="metric"><span class="m-label">Pad Offset x</span><span id="valX" class="m-val">0.00 m</span></div>
+              <div class="metric"><span class="m-label">Descent vy</span><span id="valVy" class="m-val">0.00 m/s</span></div>
+              <div class="metric"><span class="m-label">Lateral vx</span><span id="valVx" class="m-val">0.00 m/s</span></div>
+              <div class="metric"><span class="m-label">Pitch &theta;</span><span id="valTheta" class="m-val">0.00 rad</span></div>
+              <div class="metric"><span class="m-label">Main Thrust</span><span id="valThrust" class="m-val">0%</span></div>
+              <div class="metric"><span class="m-label">Fuel Remaining</span><span id="valFuel" class="m-val">100.0%</span></div>
+              <div class="metric"><span class="m-label">Impact Speed</span><span id="valImpact" class="m-val">—</span></div>
+            </div>
+          </div>
+
+          <div class="card panel">
+            <div class="panel-header">
+              <h2>Episode Verdict &amp; Penalty Log</h2>
+              <span id="penaltyBadge" class="mono">RUNNING</span>
+            </div>
+            <div id="penaltyBox" class="penalty-box">
+              <div id="penaltyTitle" class="penalty-title">Awaiting touchdown...</div>
+              <ul id="penaltyList" class="penalty-list"></ul>
+            </div>
+          </div>
+
+          <div class="card panel">
+            <div class="panel-header">
+              <h2>Detector Gate &amp; Sensor Channels</h2>
+              <span id="gateStatus" class="mono status-ok">NOMINAL</span>
+            </div>
+            <canvas id="scoreCanvas" class="score-canvas"></canvas>
+            <div class="sensor-diff mono">
+              <span>Raw alt sensor: <strong id="rawY">—</strong></span>
+              <span>Fallback alt est: <strong id="estY">—</strong></span>
+            </div>
+            <div class="flag-caption">Ground-truth fault vs Detector flag (<span class="mono">x y vx vy &theta; &omega; fuel</span>)</div>
+            <div id="channelFlags" class="channel-grid mono"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TRAINING & BENCHMARKS -->
+    <section id="tab-benchmarks" class="tab-panel">
+      <div class="bench-grid">
+        <div class="card panel">
+          <div class="panel-header">
+            <h2>Current Episode Matrix (Recorded Lander2DEnv Rollouts)</h2>
+            <span class="muted">Click any row to load in 3D Replay</span>
+          </div>
+          <div class="table-wrap">
+            <table id="episodeMatrixTable">
+              <thead>
+                <tr>
+                  <th>Stage</th>
+                  <th>Arm</th>
+                  <th>Fault</th>
+                  <th>Outcome</th>
+                  <th>Penalty / Bonus</th>
+                  <th>Impact Vel</th>
+                  <th>Fuel Used</th>
+                  <th>Steps</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card panel">
+          <div class="panel-header">
+            <h2>Pulled Kaggle / Local Run Summaries</h2>
+            <span id="kaggleSummaryStatus" class="muted">Inspecting outputs/</span>
+          </div>
+          <div id="kaggleSummaries" class="summaries-wrap"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
