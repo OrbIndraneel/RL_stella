@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import shutil
+import subprocess
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -17,9 +18,8 @@ from space_ai.common.io import ensure_dir, save_json
 from space_ai.common.paths import data_dir
 
 DATA_ZIP_URL = "https://s3-us-west-2.amazonaws.com/telemanom/data.zip"
-LABELS_CSV_URL = (
-    "https://raw.githubusercontent.com/khundman/telemanom/master/labeled_anomalies.csv"
-)
+LABELS_CSV_URL = "https://raw.githubusercontent.com/khundman/telemanom/master/labeled_anomalies.csv"
+KAGGLE_DATASET_SLUG = "patrickfleith/nasa-anomaly-detection-dataset-smap-msl"
 
 
 def sha256_file(path: Path) -> str:
@@ -123,6 +123,57 @@ def _extract_data_zip(zip_path: Path, root: Path) -> None:
                             shutil.copyfileobj(src, dst)
 
 
+def _ingest_directory(src_dir: Path, root: Path) -> bool:
+    """Copy `labeled_anomalies.csv` and `train/*.npy`, `test/*.npy` from an extracted tree."""
+    csv_candidates = list(src_dir.rglob("labeled_anomalies.csv"))
+    if not csv_candidates:
+        return False
+    train_dirs = [p for p in src_dir.rglob("train") if p.is_dir() and any(p.glob("*.npy"))]
+    test_dirs = [p for p in src_dir.rglob("test") if p.is_dir() and any(p.glob("*.npy"))]
+    if not train_dirs or not test_dirs:
+        return False
+
+    ensure_dir(root / "train")
+    ensure_dir(root / "test")
+    shutil.copy2(csv_candidates[0], root / "labeled_anomalies.csv")
+    for f in train_dirs[0].glob("*.npy"):
+        shutil.copy2(f, root / "train" / f.name)
+    for f in test_dirs[0].glob("*.npy"):
+        shutil.copy2(f, root / "test" / f.name)
+    return True
+
+
+def _download_url(url: str, dest: Path, timeout: int = 20) -> None:
+    with urllib.request.urlopen(url, timeout=timeout) as resp, dest.open("wb") as dst:
+        shutil.copyfileobj(resp, dst)
+
+
+def _download_via_kaggle(root: Path) -> bool:
+    if not shutil.which("kaggle"):
+        return False
+    staging = root / "_kaggle_tmp"
+    if staging.exists():
+        shutil.rmtree(staging)
+    ensure_dir(staging)
+    try:
+        subprocess.check_call(
+            [
+                "kaggle",
+                "datasets",
+                "download",
+                "-d",
+                KAGGLE_DATASET_SLUG,
+                "-p",
+                str(staging),
+                "--unzip",
+            ]
+        )
+        return _ingest_directory(staging, root)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+
+
 def download_smap_msl(
     target_dir: Path | None = None,
     force: bool = False,
@@ -138,19 +189,42 @@ def download_smap_msl(
             logger.info("Using verified cached dataset at %s", root)
         return root
 
+    kaggle_mount = Path("/kaggle/input/nasa-anomaly-detection-dataset-smap-msl")
+    if kaggle_mount.is_dir() and _ingest_directory(kaggle_mount, root):
+        manifest = build_manifest(root)
+        manifest["synthetic"] = False
+        manifest["source"] = str(kaggle_mount)
+        save_json(manifest, root / "manifest.json")
+        if verify_manifest(root):
+            if logger:
+                logger.info("Ingested Kaggle input dataset into %s", root)
+            return root
+
     zip_path = root / "data.zip"
     labels_path = root / "labeled_anomalies.csv"
     try:
-        if logger:
-            logger.info("Downloading Telemanom data archive from %s", DATA_ZIP_URL)
-        urllib.request.urlretrieve(DATA_ZIP_URL, zip_path)
-        _extract_data_zip(zip_path, root)
-        if zip_path.exists():
-            zip_path.unlink()
+        try:
+            if logger:
+                logger.info("Downloading Telemanom data archive from %s", DATA_ZIP_URL)
+            _download_url(DATA_ZIP_URL, zip_path, timeout=20)
+            _extract_data_zip(zip_path, root)
+            if zip_path.exists():
+                zip_path.unlink()
 
-        if logger:
-            logger.info("Downloading labeled_anomalies.csv from %s", LABELS_CSV_URL)
-        urllib.request.urlretrieve(LABELS_CSV_URL, labels_path)
+            if logger:
+                logger.info("Downloading labeled_anomalies.csv from %s", LABELS_CSV_URL)
+            _download_url(LABELS_CSV_URL, labels_path, timeout=20)
+        except Exception as s3_exc:
+            if zip_path.exists():
+                zip_path.unlink()
+            if logger:
+                logger.warning(
+                    "Direct Telemanom download failed (%s); trying Kaggle dataset %s",
+                    s3_exc,
+                    KAGGLE_DATASET_SLUG,
+                )
+            if not _download_via_kaggle(root):
+                raise s3_exc
 
         manifest = build_manifest(root)
         manifest["synthetic"] = False
