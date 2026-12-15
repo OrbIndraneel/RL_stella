@@ -45,8 +45,8 @@ LUNAR_SITES: dict[str, LandingSite] = {
     "crater_beta": LandingSite(
         site_id="crater_beta",
         name="Crater Rim (Zone Beta)",
-        target_x=12.0,
-        pad_y=2.4,
+        target_x=16.0,
+        pad_y=3.8,
         pad_half_width=2.5,
         landmark="boulder_outpost",
         description="Bumpy elevated rim terrain beside a deep impact crater and boulder hazards.",
@@ -54,8 +54,8 @@ LUNAR_SITES: dict[str, LandingSite] = {
     "valley_gamma": LandingSite(
         site_id="valley_gamma",
         name="Rille Valley (Zone Gamma)",
-        target_x=-14.0,
-        pad_y=0.8,
+        target_x=-18.0,
+        pad_y=1.0,
         pad_half_width=2.5,
         landmark="relay_tower",
         description="Uneven canyon floor flanked by steep rocky ridges and a comms relay tower.",
@@ -63,8 +63,8 @@ LUNAR_SITES: dict[str, LandingSite] = {
     "polar_delta": LandingSite(
         site_id="polar_delta",
         name="Polar Basin (Zone Delta)",
-        target_x=-26.0,
-        pad_y=1.6,
+        target_x=-34.0,
+        pad_y=2.6,
         pad_half_width=2.5,
         landmark="polar_drill",
         description="Rugged cratered polar basin requiring precise landing between rock humps.",
@@ -72,17 +72,19 @@ LUNAR_SITES: dict[str, LandingSite] = {
 }
 
 DEFAULT_CRATERS: tuple[CraterSpec, ...] = (
-    CraterSpec(cx=-9.0, cz=5.5, radius=3.2, depth=1.6, rim_height=0.55),
-    CraterSpec(cx=5.5, cz=-2.5, radius=3.4, depth=2.1, rim_height=0.75),
-    CraterSpec(cx=19.5, cz=4.0, radius=3.8, depth=2.0, rim_height=0.65),
-    CraterSpec(cx=-20.5, cz=-4.5, radius=2.6, depth=1.5, rim_height=0.65),
-    CraterSpec(cx=26.5, cz=-5.0, radius=4.2, depth=2.2, rim_height=0.70),
-    CraterSpec(cx=-32.5, cz=6.0, radius=3.5, depth=1.8, rim_height=0.60),
-    # Smaller micro-craters bordering the landing zones for realistic ruggedness
-    CraterSpec(cx=3.6, cz=2.2, radius=1.2, depth=0.45, rim_height=0.18),
-    CraterSpec(cx=8.3, cz=-1.9, radius=1.3, depth=0.50, rim_height=0.20),
-    CraterSpec(cx=-10.3, cz=2.1, radius=1.2, depth=0.45, rim_height=0.18),
-    CraterSpec(cx=-22.2, cz=2.2, radius=1.2, depth=0.45, rim_height=0.18),
+    CraterSpec(cx=-9.0, cz=6.5, radius=4.2, depth=2.6, rim_height=0.95),
+    CraterSpec(cx=7.5, cz=-3.0, radius=4.5, depth=3.1, rim_height=1.15),
+    CraterSpec(cx=25.5, cz=5.0, radius=5.2, depth=3.2, rim_height=1.10),
+    CraterSpec(cx=-26.0, cz=-5.5, radius=3.4, depth=2.2, rim_height=0.90),
+    CraterSpec(cx=38.0, cz=-6.0, radius=5.8, depth=3.4, rim_height=1.20),
+    CraterSpec(cx=-45.0, cz=7.0, radius=5.5, depth=3.2, rim_height=1.10),
+    CraterSpec(cx=54.0, cz=8.0, radius=6.2, depth=3.6, rim_height=1.25),
+    CraterSpec(cx=-58.0, cz=-7.0, radius=6.0, depth=3.4, rim_height=1.15),
+    # Smaller micro-craters bordering the landing zones
+    CraterSpec(cx=3.8, cz=2.4, radius=1.3, depth=0.55, rim_height=0.22),
+    CraterSpec(cx=12.1, cz=-2.2, radius=1.4, depth=0.60, rim_height=0.24),
+    CraterSpec(cx=-14.0, cz=2.3, radius=1.3, depth=0.55, rim_height=0.22),
+    CraterSpec(cx=-30.0, cz=2.4, radius=1.3, depth=0.55, rim_height=0.22),
 )
 
 
@@ -94,7 +96,7 @@ class LunarTerrain:
         mode: str = "flat",
         sites: dict[str, LandingSite] | None = None,
         craters: tuple[CraterSpec, ...] = DEFAULT_CRATERS,
-        world_half_width: float = 40.0,
+        world_half_width: float = 75.0,
     ) -> None:
         self.mode = str(mode).lower()
         self.sites = sites or dict(LUNAR_SITES)
@@ -142,12 +144,15 @@ class LunarTerrain:
         )
 
     def _raw_lunar_height(self, x: float) -> float:
-        plateau = 2.4 * float(np.exp(-((x - 12.0) ** 2) / 38.0))
-        polar_rise = 1.6 * float(np.exp(-((x + 26.0) ** 2) / 14.0))
-        valley_rim_left = 3.4 * float(np.exp(-((x + 22.0) ** 2) / 18.0))
-        valley_rim_right = 2.1 * float(np.exp(-((x + 8.5) ** 2) / 9.0))
-        valley_floor = 0.8 * float(np.exp(-((x + 14.0) ** 2) / 16.0))
-        undulation = 0.32 * float(np.sin(0.35 * x) + 0.18 * np.cos(0.78 * x))
+        plateau = 4.0 * float(np.exp(-((x - 16.0) ** 2) / 55.0))
+        polar_rise = 3.0 * float(np.exp(-((x + 34.0) ** 2) / 28.0))
+        valley_rim_left = 6.0 * float(np.exp(-((x + 26.0) ** 2) / 22.0))
+        valley_rim_right = 3.8 * float(np.exp(-((x + 11.0) ** 2) / 14.0))
+        valley_floor = 1.0 * float(np.exp(-((x + 18.0) ** 2) / 20.0))
+        outer_mountains = 5.2 * float(np.exp(-((x - 46.0) ** 2) / 70.0)) + 4.8 * float(
+            np.exp(-((x + 50.0) ** 2) / 80.0)
+        )
+        undulation = 0.55 * float(np.sin(0.28 * x) + 0.25 * np.cos(0.65 * x))
 
         h = (
             plateau
@@ -155,6 +160,7 @@ class LunarTerrain:
             + valley_rim_left
             + valley_rim_right
             + valley_floor
+            + outer_mountains
             + undulation
             + self._micro_roughness(x)
         )

@@ -99,10 +99,10 @@
     }
 
     if (Math.abs(z) > 0.05) {
-      // Natural uneven rocky regolith bumps across the entire Moon surface (including landing zones!)
-      h += 0.26 * Math.sin(z * 0.45 + x * 0.25)
-        + 0.14 * Math.cos(x * 0.85 - z * 0.65)
-        + 0.08 * Math.sin(x * 2.3 + z * 1.9);
+      // Natural uneven rocky regolith bumps across the entire Moon surface
+      h += 0.44 * Math.sin(z * 0.35 + x * 0.22)
+        + 0.22 * Math.cos(x * 0.72 - z * 0.55)
+        + 0.10 * Math.sin(x * 2.1 + z * 1.7);
       for (const c of ter.craters || []) {
         const dist = Math.hypot(x - c.cx, z - c.cz);
         if (dist < c.radius * 1.45) {
@@ -320,19 +320,10 @@
   }
 
   // ---------- 3D Lunar Surface, Craters, Rocks & Pads ----------
-  function buildLunarEnvironment(drawItems, target, w, h, shakeX, shakeY, activeSiteId, animTime) {
-    const ter = payload?.terrain;
-    if (!ter) return;
-
-    const frame = activeEp.frames[curIdx];
-    const centerX = Math.round(frame.x / 1.2) * 1.2;
-    const xMin = Math.max(-38, centerX - 24);
-    const xMax = Math.min(38, centerX + 24);
-    const dx = 1.2, dz = 1.8;
-
-    // 1. High-resolution TRIANGULATED lunar regolith mesh (renders rugged bumpy facets!)
-    for (let x = xMin; x < xMax; x += dx) {
-      for (let z = -12.6; z < 12.6; z += dz) {
+  function addMeshPatch(drawItems, x0, x1, dx, z0, z1, dz, target, w, h, shakeX, shakeY, skipCenter) {
+    for (let x = x0; x < x1; x += dx) {
+      for (let z = z0; z < z1; z += dz) {
+        if (skipCenter && Math.abs(x + dx * 0.5 - skipCenter) < 18 && Math.abs(z + dz * 0.5) < 11) continue;
         const w1 = [x, terrainHeightAt(x, z), z];
         const w2 = [x + dx, terrainHeightAt(x + dx, z), z];
         const w3 = [x + dx, terrainHeightAt(x + dx, z + dz), z + dz];
@@ -342,38 +333,44 @@
         const p3 = project(w3, target, w, h, shakeX, shakeY);
         const p4 = project(w4, target, w, h, shakeX, shakeY);
         if (!p1 || !p2 || !p3 || !p4) continue;
-
-        for (const [wa, wb, wc, pa, pb, pc] of [
-          [w1, w2, w3, p1, p2, p3],
-          [w1, w3, w4, p1, p3, p4],
-        ]) {
+        for (const [wa, wb, wc, pa, pb, pc] of [[w1, w2, w3, p1, p2, p3], [w1, w3, w4, p1, p3, p4]]) {
           const sx = (wb[1] - wa[1]) / dx;
           const sz = (wc[1] - wb[1]) / dz;
-          const light = Math.max(0.24, Math.min(1.22, 0.72 - sx * 0.52 - sz * 0.24 + (wa[1] + wc[1]) * 0.04));
-          const col = shadeRgb(138, 141, 148, light);
+          const light = Math.max(0.22, Math.min(1.25, 0.72 - sx * 0.48 - sz * 0.24 + (wa[1] + wc[1]) * 0.03));
           drawItems.push({
             kind: "poly",
             z: (pa.z + pb.z + pc.z) / 3 + 0.6,
             proj: [pa, pb, pc],
-            color: col,
+            color: shadeRgb(138, 141, 148, light),
             stroke: shadeRgb(118, 122, 130, light * 0.94),
             alpha: 1.0,
           });
         }
       }
     }
+  }
 
-    // 2. Crater rim highlights & scattered lunar rocks along crater rims
+  function buildLunarEnvironment(drawItems, target, w, h, shakeX, shakeY, activeSiteId, animTime) {
+    const ter = payload?.terrain;
+    if (!ter) return;
+
+    const frame = activeEp.frames[curIdx];
+    const centerX = Math.round(frame.x / 1.5) * 1.5;
+    const maxW = ter.xs ? ter.xs[ter.xs.length - 1] : 75;
+
+    // Near high-detail mesh + wide coarse outer horizon mesh
+    addMeshPatch(drawItems, Math.max(-maxW, centerX - 18), Math.min(maxW, centerX + 18), 1.4, -10.8, 10.8, 1.8, target, w, h, shakeX, shakeY, null);
+    addMeshPatch(drawItems, Math.max(-maxW, centerX - 48), Math.min(maxW, centerX + 48), 4.0, -24.0, 24.0, 4.8, target, w, h, shakeX, shakeY, centerX);
+
     for (const c of ter.craters || []) {
-      if (Math.abs(c.cx - centerX) > 28) continue;
+      if (Math.abs(c.cx - centerX) > 46) continue;
       addCircleRing(drawItems, c.cx, terrainHeightAt(c.cx + c.radius, c.cz) + 0.06, c.cz, c.radius, 18, "rgba(226, 232, 240, 0.32)", 1.3, target, w, h, shakeX, shakeY);
       addBoulder(drawItems, c.cx - c.radius * 0.85, c.cz + c.radius * 0.55, 0.52, target, w, h, shakeX, shakeY);
       addBoulder(drawItems, c.cx + c.radius * 0.75, c.cz - c.radius * 0.65, 0.44, target, w, h, shakeX, shakeY);
     }
 
-    // 3. Distinct 3D Landing Pads & Site Landmarks
     for (const site of Object.values(ter.sites || {})) {
-      if (Math.abs(site.target_x - centerX) > 32) continue;
+      if (Math.abs(site.target_x - centerX) > 48) continue;
       buildDistinctLandingPad(drawItems, site, site.site_id === activeSiteId, animTime, target, w, h, shakeX, shakeY);
     }
   }
@@ -1045,10 +1042,10 @@
   });
   sceneCanvas.addEventListener("wheel", e => {
     e.preventDefault();
-    camDist = Math.max(12, Math.min(68, camDist + e.deltaY * 0.03));
+    camDist = Math.max(12, Math.min(95, camDist + e.deltaY * 0.03));
   }, { passive: false });
 
-  fetch("data/rollouts.json?v=5")
+  fetch("data/rollouts.json?v=6")
     .then(r => r.json())
     .then(data => {
       payload = data;

@@ -57,8 +57,8 @@ def test_lunar_terrain_craters_sites_and_determinism() -> None:
         assert abs(terrain.height_at(site.target_x) - site.pad_y) < 0.4
         assert site_id == site.site_id
 
-    # Crater interior at x=5.5 (between mare_alpha and crater_beta) dips below neighboring rim
-    assert terrain.height_at(5.5) < terrain.height_at(8.8)
+    # Crater interior at x=7.5 dips below neighboring rim
+    assert terrain.height_at(7.5) < terrain.height_at(11.8)
 
     env_a = Lander2DEnv({"terrain_mode": "lunar"})
     env_b = Lander2DEnv({"terrain_mode": "lunar"})
