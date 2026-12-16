@@ -1,6 +1,7 @@
 /data/
 /outputs/
 /build/
+/wheels/
 .env
 __pycache__/
 *.py[cod]

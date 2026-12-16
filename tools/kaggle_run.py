@@ -28,7 +28,7 @@ BUILD = ROOT / "build" / "kaggle"
 OUT = ROOT / "outputs" / "kaggle"
 CODE_SLUG = "space-ai-code"
 KERNEL_SLUG = "space-ai-train"
-INCLUDE = ["src", "configs", "pyproject.toml"]
+INCLUDE = ["src", "configs", "pyproject.toml", "wheels"]
 POLL_SECONDS = 20
 TERMINAL = {"COMPLETE", "ERROR", "CANCEL_ACKNOWLEDGED", "CANCELED"}
 FAIL = re.compile(
@@ -56,7 +56,13 @@ subprocess.check_call(
 if JOB and JOB[0].startswith(("rl.", "fault_aware.")):
     missing = [pkg for pkg in ("gymnasium", "stable_baselines3") if importlib.util.find_spec(pkg) is None]
     if missing:
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-build-isolation", *missing])
+        wheels = code / "wheels"
+        if wheels.is_dir():
+            subprocess.check_call(
+                [sys.executable, "-m", "pip", "install", "--no-index", "--find-links", str(wheels), "--no-deps", *missing]
+            )
+        else:
+            subprocess.check_call([sys.executable, "-m", "pip", "install", "--no-build-isolation", *missing])
 out = WORK / "outputs"
 out.mkdir(exist_ok=True)
 env = {**os.environ, "SPACE_AI_DATA_DIR": "/tmp/data", "PYTHONUNBUFFERED": "1"}
