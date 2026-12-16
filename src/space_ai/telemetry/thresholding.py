@@ -111,18 +111,15 @@ def _prune_false_positives(
     ordered = sorted(peaks, key=lambda item: item[2], reverse=True)
     pruned = preds.copy()
 
-    for idx, (_s, _e, peak_val) in enumerate(ordered):
-        if idx + 1 < len(ordered):
-            next_peak = ordered[idx + 1][2]
-        else:
-            next_peak = baseline_max
-        ref = max(next_peak, baseline_max)
-        rel_diff = (peak_val - ref) / (peak_val + 1e-12)
-        if rel_diff < p_min:
-            # Once a lower-ranked sequence fails the drop test, prune it and remaining weaker peaks
-            for ps, pe, _ in ordered[idx:]:
-                pruned[ps:pe] = 0
-            break
+    for idx, (s, e, peak_val) in enumerate(ordered):
+        if idx == 0:
+            # Always keep the strongest detected anomaly unless it does not exceed baseline
+            if peak_val <= baseline_max:
+                pruned[s:e] = 0
+            continue
+        rel_above_baseline = (peak_val - baseline_max) / (peak_val + 1e-12)
+        if rel_above_baseline < p_min:
+            pruned[s:e] = 0
     return pruned
 
 
