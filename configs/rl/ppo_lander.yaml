@@ -28,7 +28,7 @@ faults:
   episode_prob: 0.7
 
 train:
-  total_timesteps: 1500000
+  total_timesteps: 3000000
   n_envs: 4
   checkpoint_freq: 100000
   seeds: [0, 1, 2, 3, 4]
