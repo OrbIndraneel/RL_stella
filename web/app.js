@@ -1050,7 +1050,29 @@
     .then(data => {
       payload = data;
       document.getElementById("policySourceBadge").textContent = `Policy: ${data.policy_source}`;
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("site")) siteSelect.value = params.get("site");
+      if (params.has("arm")) armSelect.value = params.get("arm");
+      if (params.has("fault")) faultSelect.value = params.get("fault");
+      if (params.has("stage")) stageSelect.value = params.get("stage");
+      if (params.has("yaw")) camYaw = parseFloat(params.get("yaw"));
+      if (params.has("pitch")) camPitch = parseFloat(params.get("pitch"));
+      if (params.has("dist")) camDist = parseFloat(params.get("dist"));
       loadSelection(true);
+      if (params.get("frame") === "end" && activeEp?.frames?.length) {
+        curIdx = activeEp.frames.length - 1;
+        playing = false;
+        playBtn.textContent = "Play";
+        const f = activeEp.frames[curIdx];
+        if (activeEp.verdict.outcome === "crashed" || activeEp.verdict.outcome === "out_of_bounds") {
+          blastTriggeredForKey = `${stageSelect.value}-${siteSelect.value}-${armSelect.value}-${faultSelect.value}`;
+          spawnBlast(f.x, f.y);
+          for (let i = 0; i < 12; i++) stepParticles(0.03, f, true);
+        }
+        drawScoreChart();
+        drawScene(performance.now());
+        updateHUD();
+      }
       renderBenchmarks();
       requestAnimationFrame(animate);
     })
