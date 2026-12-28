@@ -40,7 +40,7 @@ Indraneelmandal0387@gmail.com}
 % ABSTRACT
 % ---------------------------------------------------------------------
 \begin{abstract}
-Autonomous spacecraft depend on sensor streams that can silently degrade through noise bursts, drift, stuck values, or dropouts. Reinforcement learning (RL) controllers trained on clean sensors often fail under such faults, whereas anomaly detectors for spacecraft telemetry are typically evaluated offline, isolated from any closed-loop controller. This paper couples the two. We train recurrent forecasting, recurrent autoencoder, and dilated causal temporal convolutional autoencoder detectors on NASA SMAP and MSL telemetry, adapt the detector architecture to the seven-channel sensor stream of a custom two-dimensional lunar lander simulator, and deploy it online to gate faulty channels and substitute fallback estimates. We evaluate five configurations (ungated baseline, oracle gate, and learned detector paired with hold-last-good, kinematic dynamics estimation, and flag-in-observation policies) across five fault types, three severities, and five random seeds. On SMAP/MSL, the detectors achieve a strict point-wise F1 of \tbd{} (versus \tbd{} point-adjusted F1) and a simulation detection latency of \tbd{} steps. Online gating raises landing success under faults from \tbd{}\% to \tbd{}\% relative to an ungated PPO policy, closing \tbd{}\% of the gap to the oracle gate. While bounded by simplified two-dimensional dynamics and synthetic faults, the results test whether an offline telemetry detector architecture can serve as an effective online safety layer for learned controllers.
+Autonomous spacecraft depend on sensor streams that can silently degrade through noise bursts, drift, stuck values, or dropouts. Reinforcement learning (RL) controllers trained on clean sensors often fail under such faults, whereas anomaly detectors for spacecraft telemetry are typically evaluated offline, isolated from any closed-loop controller. This paper couples the two. We train recurrent forecasting, recurrent autoencoder, and dilated causal temporal convolutional autoencoder detectors on NASA SMAP and MSL telemetry, adapt the detector architecture to the seven-channel sensor stream of a custom two-dimensional lunar lander simulator, and deploy it online to gate faulty channels and substitute fallback estimates. We evaluate five configurations (ungated baseline, oracle gate, and learned detector paired with hold-last-good, kinematic dynamics estimation, and flag-in-observation policies) across five fault types, three severities, and five random seeds. On SMAP/MSL, the completed autoencoder detectors achieve strict point-wise F1 scores of $0.077$--$0.085$ (versus $0.229$--$0.421$ dynamic point-adjusted F1, and $0.151$--$0.167$ versus $0.657$ under fixed 99th-percentile thresholding; LSTM-forecaster runs \tbd{}), with a simulation detection latency of \tbd{} steps. Online gating raises landing success under faults from \tbd{}\% to \tbd{}\% relative to an ungated PPO policy, closing \tbd{}\% of the gap to the oracle gate. While bounded by simplified two-dimensional dynamics and synthetic faults, the results test whether an offline telemetry detector architecture can serve as an effective online safety layer for learned controllers.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -165,23 +165,25 @@ with three concrete designs:
 % ---------------------------------------------------------------------
 \section{Experimental Setup}
 \subsection{Datasets and Training}
-SMAP and MSL telemetry are loaded with official train/test splits from NASA Telemanom \cite{hundman2018}, holding out the final $15\%$ of training chronologically for validation and fitting standard scalers on the remaining $85\%$ only. Table~\ref{tab:hyper} lists the exact configuration hyperparameters. PPO models train for $1.5\times 10^6$ steps across seeds 0--4 with checkpoints every $100\text{k}$ steps. For the join experiments, the simulator detector (\texttt{lstm\_ae}, $W=32$) is trained on 40 clean rollouts of the trained clean PPO policy and calibrated on 10 held-out clean validation rollouts.
+SMAP and MSL telemetry are loaded with official train/test splits from NASA Telemanom \cite{hundman2018}, holding out the final $15\%$ of training chronologically for validation and fitting standard scalers on the remaining $85\%$ only. Table~\ref{tab:hyper} lists the exact configuration hyperparameters. PPO models train for $3.0\times 10^6$ steps across seeds 0--4 with checkpoints every $100\text{k}$ steps. For the join experiments, the simulator detector (\texttt{lstm\_ae}, $W=32$) is trained on 40 clean rollouts of the trained clean PPO policy and calibrated on 10 held-out clean validation rollouts.
 
 \begin{table}[t]
 \caption{Main Configuration Hyperparameters}
 \label{tab:hyper}
 \centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{@{}ll@{}}
 \toprule
 Parameter & Value \\
 \midrule
 SMAP/MSL window $W$ & 250 (LSTM-F) / 100 (AEs) \\
 Simulator detector window $W$ & 32 \\
-Telemetry model sizes & 2$\times$80 (F) / 2$\times$64, $z=32$ (AE) \\
+Model sizes & 2$\times$80 (F); 2$\times$64, $z$=32 (AE); 48ch, $z$=24 (TCN) \\
 Telemetry optimiser, lr & Adam, $1\times 10^{-3}$ \\
 EWMA smoothing window $N$ & 30 (F) / 15 (AEs) / 3 (online) \\
 PPO clip $\varepsilon$, $\gamma$, $\lambda_{\mathrm{GAE}}$ & $0.2$, $0.99$, $0.95$ \\
-PPO optimiser lr, total steps & $3\times 10^{-4}$, $1.5\times 10^6$ \\
+PPO optimiser lr, total steps & $3\times 10^{-4}$, $3.0\times 10^6$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -210,32 +212,34 @@ A4 & Learned (\texttt{DetectorWrapper}) & Flag bits in observation \\
 For telemetry detection, we report point-adjusted F1 (F1$_{\mathrm{PA}}$), strict point-wise F1 (F1$_{\mathrm{strict}}$), event-wise precision and recall, false-alarm rate (FAR), and mean detection latency (steps from true onset to first positive flag). For closed-loop control, we report landing success rate, mean impact velocity, and mean fuel used with 95\% percentile bootstrap confidence intervals ($1{,}000$ resamples), plus paired bootstrap tests of Arms A1--A4 against A0.
 
 \subsection{Implementation}
-Local development and CPU smoke tests (\texttt{pytest -q}, 24 unit and end-to-end CLI smoke checks) run locally in under 1~minute, while full SMAP/MSL GPU training and 1.5M-step PPO CPU runs execute via an automated IDE-to-Kaggle CLI bridge (\texttt{tools/kaggle\_run.py}). All code, YAML configs, and seeds are hosted in the \texttt{RL\_stella} repository.
+Local development and CPU smoke tests (\texttt{pytest -q}, 25 unit and end-to-end CLI smoke checks) run locally in under 1~minute, while full SMAP/MSL training and 3.0M-step PPO CPU runs execute via an automated IDE-to-Kaggle CLI bridge (\texttt{tools/kaggle\_run.py}). All code, YAML configs, and seeds are hosted in the \texttt{RL\_stella} repository.
 
 % ---------------------------------------------------------------------
 % V. RESULTS AND DISCUSSION
 % ---------------------------------------------------------------------
 \section{Results and Discussion}
 \subsection{Anomaly Detection on SMAP/MSL}
-Table~\ref{tab:det} compares the three telemetry detectors across 3 random seeds. \tbd{} achieves the highest strict F1, whereas point-adjusted F1 is substantially higher across all architectures, quantifying the inflation highlighted in \cite{wu2023}.
+Table~\ref{tab:det} reports completed 82-channel $\times$ 3-seed ($N=246$ runs) results for \texttt{LSTM-AE} and \texttt{TCN-AE}; full \texttt{LSTM-forecaster} runs remain pending (\tbd{}). Between the completed models, \texttt{TCN-AE} achieves the higher strict point-wise F1 ($0.085 \pm 0.180$) and event-wise F1 ($0.397 \pm 0.460$, $n=110$ detected series vs.\ $n=61$ for \texttt{LSTM-AE}), whereas point-adjusted F1 reaches $0.421 \pm 0.477$---nearly a $5\times$ inflation over strict F1---confirming the metric distortion quantified in \cite{wu2023}. For comparison, a fixed 99th-percentile threshold on the same anomaly scores yields $\mathrm{F1}_{\mathrm{PA}} = 0.657 \pm 0.413$ ($\mathrm{F1}_{\mathrm{strict}} = 0.167 \pm 0.208$) for \texttt{LSTM-AE} and $\mathrm{F1}_{\mathrm{PA}} = 0.657 \pm 0.408$ ($\mathrm{F1}_{\mathrm{strict}} = 0.151 \pm 0.193$) for \texttt{TCN-AE}, reflecting conservative dynamic false-positive pruning.
 
 \begin{table}[t]
-\caption{Detection Results on SMAP/MSL (mean $\pm$ std over 3 seeds)}
+\caption{Detection Results on SMAP/MSL (mean $\pm$ std over 82 ch.\ $\times$ 3 seeds)}
 \label{tab:det}
 \centering
+\scriptsize
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{@{}lcccc@{}}
 \toprule
 Model & F1$_{\mathrm{PA}}$ & F1$_{\mathrm{strict}}$ & Event P/R & Latency \\
 \midrule
 LSTM forecaster & \tbd & \tbd & \tbd & \tbd \\
-LSTM-AE & \tbd & \tbd & \tbd & \tbd \\
-TCN-AE & \tbd & \tbd & \tbd & \tbd \\
+LSTM-AE & $0.229 \pm 0.409$ & $0.077 \pm 0.187$ & $0.248 / 0.222$ & $93.9 \pm 243.8$ \\
+TCN-AE & $0.421 \pm 0.477$ & $0.085 \pm 0.180$ & $0.416 / 0.400$ & $237.3 \pm 535.4$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Landing Performance Under Faults}
-Table~\ref{tab:land} reports aggregate landing success rates and impact velocities for Arms A0--A4, and Fig.~\ref{fig:success} breaks down success rates by fault type.
+Before running the full gated matrix (Arms A0--A4, Table~\ref{tab:land}), we evaluated the completed 3.0M-step clean PPO baseline across all five training seeds ($100$ evaluation episodes per seed). Under nominal clean sensors, the baseline policy achieves $9.4\% \pm 6.2\%$ landing success (peaking at $17\%$ on seed~0 and $16\%$ on seed~2), a soft mean impact velocity of $1.04 \pm 0.36$\,m/s, and $32.3 \pm 2.4$ mean fuel used. Injecting faults without a detector lowers landing success to $8.4\% \pm 5.0\%$ and more than doubles mean impact velocity to $2.55 \pm 0.58$\,m/s (mean fuel $28.7 \pm 1.5$), reflecting hard, destabilised descents when state estimates diverge. Fig.~\ref{fig:success} and Table~\ref{tab:land} reserve the full 7,500-episode/arm comparison across Arms A0--A4 once \texttt{fault\_aware.run} completes.
 
 \begin{table}[t]
 \caption{Landing Performance Under Faults (95\% Bootstrap CI)}
