@@ -160,6 +160,27 @@ with three concrete designs:
 \item \textit{Flag-in-observation (\texttt{flag\_in\_obs}):} passes raw readings concatenated with the 7 binary detector flags to a policy trained with ground-truth flags during rollout training.
 \end{itemize}
 
+\subsection{3D Lunar Terrain and Mission-Replay Diagnostics}
+To inspect sensor-fault failure modes and verify landing stability across realistic surface hazards, we extend \texttt{Lander2DEnv} with a procedural lunar surface module (\texttt{LunarTerrain}) and an interactive 3D HTML5/Canvas mission-replay suite (\texttt{web/}). Rather than idealising the landing zone as a flat plane, \texttt{LunarTerrain} spans $x \in [-75, +75]$\,m with multi-frequency regolith micro-roughness, rocky boulders, 12~impact craters (8~major craters and 4~pad-bordering micro-craters), and four named landing zones: \textit{Mare Plain} ($x=0$\,m, science module), \textit{Crater Rim} ($x=16$\,m, boulder outpost), \textit{Rille Valley} ($x=-18$\,m, relay tower), and \textit{Polar Basin} ($x=-34$\,m, polar drill).
+
+The 3D replay interface reconstructs an articulated spacecraft---an octagonal bus, high-gain dish, solar wings, main engine plume, RCS attitude jets, and four telescopic shock-absorbing legs whose footpads tilt independently to match local terrain slope---alongside real-time detector scores ($s_t$ vs.\ $\epsilon$), channel flags, ghost baseline trajectories (A0), crash-impact shockwaves, and automated terminal penalty diagnostics (distinguishing pad misses, slope hazards, vertical/lateral impact violations, and tip-over). Fig.~\ref{fig:lunar_replay} illustrates a showcase comparison under a linear \texttt{drift} fault on \textit{Mare Plain}, contrasting an ungated crash ($-100.0$ penalty) with a detector-gated soft touchdown ($+100.0$ bonus).
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig_lunar_crash.png}
+\centerline{\footnotesize (a) Arm A0 (Ungated): crash on crater ridge ($-100.0$ penalty)}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\textwidth}
+\centering
+\includegraphics[width=\linewidth]{figures/fig_lunar_landing.png}
+\centerline{\footnotesize (b) Arm A3 (Detector + Kalman): soft touchdown ($+100.0$ bonus)}
+\end{minipage}
+\caption{Qualitative 3D mission-replay comparison from the interactive showcase (\texttt{web/}, using the reference controller under a linear \texttt{drift} fault at \textit{Mare Plain}): (a)~without gating (Arm~A0), sensor drift drives lateral overshoot ($|\Delta x|=9.43$\,m), attitude tip-over ($\theta=2.243$\,rad), and a $12.65$\,m/s crater-ridge crash with landing-gear buckling; (b)~online detector thresholding ($s_t > 1.37$, bottom-right trace) triggers dynamics Kalman fallback (Arm~A3) and achieves an upright touchdown ($|\Delta x|=0.19$\,m, $|v_y|=0.77$\,m/s, $70.1\%$ fuel remaining).}
+\label{fig:lunar_replay}
+\end{figure*}
+
 % ---------------------------------------------------------------------
 % IV. EXPERIMENTAL SETUP
 % ---------------------------------------------------------------------
