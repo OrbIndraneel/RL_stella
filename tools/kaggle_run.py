@@ -170,6 +170,8 @@ def push(job: list[str], gpu: bool, tag: str | None) -> None:
         "competition_sources": [],
         "kernel_sources": [],
     }
+    if gpu:
+        meta["machine_shape"] = "NvidiaTeslaT4"
     (d / "kernel-metadata.json").write_text(json.dumps(meta, indent=2))
     rc, text = kaggle("kernels", "push", "-p", str(d))
     if rc != 0 or "successfully pushed" not in text.lower():

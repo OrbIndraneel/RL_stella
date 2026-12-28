@@ -273,6 +273,17 @@ def run_train(
     max_train_steps = data_cfg.get("max_train_steps")
     max_test_steps = data_cfg.get("max_test_steps")
     seeds = [int(s) for s in cfg.get("train", {}).get("seeds", [0, 1, 2])]
+    device = resolve_device(str(cfg.get("train", {}).get("device", "auto")))
+    if logger:
+        dev_name = torch.cuda.get_device_name(0) if device.type == "cuda" else "CPU"
+        logger.info(
+            "Training telemetry model=%s channels=%d seeds=%s device=%s (%s)",
+            cfg.get("model", {}).get("name"),
+            len(channel_ids),
+            seeds,
+            device,
+            dev_name,
+        )
 
     all_records: list[dict[str, Any]] = []
     scores_archive: dict[str, np.ndarray] = {}
