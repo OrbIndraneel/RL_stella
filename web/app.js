@@ -9,10 +9,10 @@
   let playing = true;
   let lastTick = performance.now();
 
-  // 3D Orbit Camera state
-  let camYaw = 0.48;
-  let camPitch = 0.33;
-  let camDist = 28;
+  // 3D Orbit Camera state (positive camPitch = elevated above lunar surface looking down)
+  let camYaw = 0.38;
+  let camPitch = 0.36;
+  let camDist = 18;
   let isDragging = false;
   let lastMX = 0;
   let lastMY = 0;
@@ -58,7 +58,7 @@
   function project(p, target, w, h, shakeX = 0, shakeY = 0) {
     let v = [p[0] - target[0], p[1] - target[1], p[2] - target[2]];
     v = rotY(v, camYaw);
-    v = rotX(v, camPitch);
+    v = rotX(v, -camPitch);
     const zCam = v[2] + camDist;
     if (zCam < 0.8) return null;
     const fov = Math.min(w, h) * 1.2;
@@ -333,6 +333,8 @@
         const p3 = project(w3, target, w, h, shakeX, shakeY);
         const p4 = project(w4, target, w, h, shakeX, shakeY);
         if (!p1 || !p2 || !p3 || !p4) continue;
+        // Skip foreground terrain slivers too close to camera lens so they never clip over the lander
+        if (Math.min(p1.z, p2.z, p3.z, p4.z) < 5.0) continue;
         for (const [wa, wb, wc, pa, pb, pc] of [[w1, w2, w3, p1, p2, p3], [w1, w3, w4, p1, p3, p4]]) {
           const sx = (wb[1] - wa[1]) / dx;
           const sz = (wc[1] - wb[1]) / dz;
@@ -1024,7 +1026,7 @@
     playBtn.textContent = "Pause";
     drawScoreChart(); updateHUD();
   });
-  camBtn.addEventListener("click", () => { camYaw = 0.48; camPitch = 0.33; camDist = 28; drawScene(performance.now()); });
+  camBtn.addEventListener("click", () => { camYaw = 0.38; camPitch = 0.36; camDist = 18; drawScene(performance.now()); });
   scrubber.addEventListener("input", e => {
     curIdx = parseInt(e.target.value, 10);
     playing = false;
@@ -1037,7 +1039,7 @@
   window.addEventListener("mousemove", e => {
     if (!isDragging) return;
     camYaw += (e.clientX - lastMX) * 0.008;
-    camPitch = Math.max(-0.12, Math.min(1.25, camPitch + (e.clientY - lastMY) * 0.008));
+    camPitch = Math.max(0.10, Math.min(1.15, camPitch + (e.clientY - lastMY) * 0.008));
     lastMX = e.clientX; lastMY = e.clientY;
   });
   sceneCanvas.addEventListener("wheel", e => {
