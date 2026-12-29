@@ -23,22 +23,30 @@
 \citation{raffin2021}
 \citation{towers2024}
 \citation{hundman2018}
-\citation{wu2023}
 \@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Injected Sensor Fault Models and Severity Levels}}{3}{}\protected@file@percent }
 \newlabel{tab:faults}{{I}{3}{}{table.1}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-D}}RL Controller}{3}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-E}}Detector-Gated Control and Fallbacks}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Datasets and Training}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-F}}3D Lunar Terrain and Mission-Replay Diagnostics}{3}{}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Main Configuration Hyperparameters}}{3}{}\protected@file@percent }
 \newlabel{tab:hyper}{{II}{3}{}{table.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Experimental Arms}}{3}{}\protected@file@percent }
-\newlabel{tab:arms}{{III}{3}{}{table.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Datasets and Training}{3}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Compared Configurations}{3}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Metrics}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Implementation}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {V}Results and Discussion}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Anomaly Detection on SMAP/MSL}{3}{}\protected@file@percent }
+\citation{wu2023}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Qualitative 3D mission-replay comparison from the interactive showcase (\texttt  {web/}, using the reference controller under a linear \texttt  {drift} fault at \textit  {Mare Plain}): (a)~without gating (Arm~A0), sensor drift drives lateral overshoot ($|\Delta x|=9.43$\,m), attitude tip-over ($\theta =2.243$\,rad), and a $12.65$\,m/s crater-ridge crash with landing-gear buckling; (b)~online detector thresholding ($s_t > 1.37$, bottom-right trace) triggers dynamics Kalman fallback (Arm~A3) and achieves an upright touchdown ($|\Delta x|=0.19$\,m, $|v_y|=0.77$\,m/s, $70.1\%$ fuel remaining).}}{4}{}\protected@file@percent }
+\newlabel{fig:lunar_replay}{{2}{4}{}{figure.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Experimental Arms}}{4}{}\protected@file@percent }
+\newlabel{tab:arms}{{III}{4}{}{table.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Implementation}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {V}Results and Discussion}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Anomaly Detection on SMAP/MSL}{4}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Detection Results on SMAP/MSL (mean $\pm $ std over 82 ch.\ $\times $ 3 seeds)}}{4}{}\protected@file@percent }
+\newlabel{tab:det}{{IV}{4}{}{table.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Landing Performance Under Faults (95\% Bootstrap CI)}}{4}{}\protected@file@percent }
+\newlabel{tab:land}{{V}{4}{}{table.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Landing Performance Under Faults}{4}{}\protected@file@percent }
 \citation{wu2023}
 \bibcite{hundman2018}{1}
 \bibcite{wu2023}{2}
@@ -47,15 +55,10 @@
 \bibcite{schulman2017}{5}
 \bibcite{raffin2021}{6}
 \bibcite{towers2024}{7}
-\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Detection Results on SMAP/MSL (mean $\pm $ std over 82 ch.\ $\times $ 3 seeds)}}{4}{}\protected@file@percent }
-\newlabel{tab:det}{{IV}{4}{}{table.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Landing Performance Under Faults (95\% Bootstrap CI)}}{4}{}\protected@file@percent }
-\newlabel{tab:land}{{V}{4}{}{table.5}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Landing Performance Under Faults}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Ablation and Analysis}{4}{}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Landing success rate by arm and fault type with 95\% bootstrap confidence intervals.}}{4}{}\protected@file@percent }
-\newlabel{fig:success}{{2}{4}{}{figure.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {VI}Limitations}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {VII}Conclusion and Future Work}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{References}{4}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Landing success rate by arm and fault type with 95\% bootstrap confidence intervals.}}{5}{}\protected@file@percent }
+\newlabel{fig:success}{{3}{5}{}{figure.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Ablation and Analysis}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Limitations}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Conclusion and Future Work}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{5}{}\protected@file@percent }
 \gdef \@abspage@last{5}
