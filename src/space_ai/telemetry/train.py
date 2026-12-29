@@ -266,6 +266,11 @@ def run_train(
     spacecraft = dataset_filter if dataset_filter.upper() in {"SMAP", "MSL"} else None
     channels_cfg = cfg.get("channels")
     channel_ids = list_channels(root_dir=data_root, spacecraft=spacecraft, channels=channels_cfg)
+    channel_slice = cfg.get("channel_slice")
+    if isinstance(channel_slice, (list, tuple)) and len(channel_slice) == 2:
+        start_idx = int(channel_slice[0]) if channel_slice[0] is not None else 0
+        end_idx = int(channel_slice[1]) if channel_slice[1] is not None else len(channel_ids)
+        channel_ids = channel_ids[start_idx:end_idx]
     if not channel_ids:
         raise RuntimeError(f"No channels found under {data_root} for filter={channels_cfg}")
 

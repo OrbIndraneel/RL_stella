@@ -5,7 +5,7 @@ channels: null # null = all channels in labeled_anomalies.csv
 data:
   window_size: 250
   horizon: 1
-  step_size: 4
+  step_size: 8
   val_fraction: 0.15
   scaler: standard # fit on train split only
 
@@ -17,7 +17,7 @@ model:
   dropout: 0.3
 
 train:
-  epochs: 20
+  epochs: 12
   batch_size: 512
   lr: 0.001
   weight_decay: 0.0
