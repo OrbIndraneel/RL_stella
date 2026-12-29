@@ -111,7 +111,10 @@ def build_vec_env(
     ]
     vec_env: VecEnv = SubprocVecEnv(fns) if n_envs > 1 else DummyVecEnv(fns)
     if use_vec_normalize:
-        vec_env = VecNormalize(vec_env, norm_obs=True, norm_reward=training, clip_obs=10.0)
+        norm_reward = (
+            bool(cfg.get("train", {}).get("vec_normalize_reward", False)) if training else False
+        )
+        vec_env = VecNormalize(vec_env, norm_obs=True, norm_reward=norm_reward, clip_obs=10.0)
     return vec_env
 
 

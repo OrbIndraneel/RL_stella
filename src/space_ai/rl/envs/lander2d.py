@@ -96,9 +96,19 @@ class Lander2DEnv(gym.Env):
     def _compute_shaping(self, s: np.ndarray) -> float:
         rel = self._pad_relative_state(s)
         x_rel, y_rel, vx, vy, theta, omega, _ = rel
-        dist = float(np.hypot(1.6 * x_rel, y_rel))
         speed = float(np.hypot(vx, vy))
-        return -1.0 * dist - 1.0 * speed - 2.0 * abs(float(theta)) - 0.3 * abs(float(omega))
+        pad_align = 2.0 * abs(float(x_rel)) + 0.8 * abs(float(y_rel))
+        flare = 15.0 * float(
+            np.exp(-((x_rel / max(self.pad_half_width, 1.0)) ** 2))
+            * np.exp(-max(0.0, y_rel) / 8.0)
+        )
+        return (
+            -pad_align
+            - 1.2 * speed
+            - 3.0 * abs(float(theta))
+            - 0.5 * abs(float(omega))
+            + flare
+        )
 
     def reset(
         self,
@@ -222,7 +232,7 @@ class Lander2DEnv(gym.Env):
             else:
                 crashed = True
                 dx_err = abs(x_next - self.current_site.target_x)
-                reward_extra = max(-100.0, -10.0 - 5.0 * impact_velocity - 3.0 * dx_err)
+                reward_extra = max(-100.0, -15.0 - 5.0 * impact_velocity - 4.0 * dx_err)
         elif self.step_count >= self.max_steps:
             truncated = True
 
@@ -236,7 +246,7 @@ class Lander2DEnv(gym.Env):
         if self.prev_shaping is not None:
             reward += shaping - self.prev_shaping
         self.prev_shaping = shaping
-        reward -= 0.03  # mild time penalty prevents hovering indefinitely
+        reward -= 0.05  # mild time penalty prevents hovering indefinitely
         reward -= 0.05 * eff_thrust
         reward -= 0.01 * abs(torque)
         reward += reward_extra

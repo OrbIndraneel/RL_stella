@@ -9,8 +9,8 @@ episode_prob: 1.0
 max_faults_per_episode: 1
 channels: [0, 1, 2, 3, 4, 5] # exclude fuel (6) by default so attitude/nav faults dominate
 n_faulty_channels: [1, 2]
-onset_range: [40, 320]
-duration_range: [50, 250]
+onset_range: [30, 140]
+duration_range: [50, 200]
 
 severities:
   low:
