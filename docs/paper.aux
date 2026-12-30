@@ -15,9 +15,9 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {II-C}}Fault Detection and Isolation in Control}{2}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {III}Problem Formulation and Method}{2}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-A}}System Overview}{2}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Telemetry Anomaly Detectors}{2}{}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Fault-aware control architecture coupling Project~A telemetry models with Project~B RL landing control. Ground-truth fault masks are used strictly for offline detector calibration and evaluation.}}{2}{}\protected@file@percent }
 \newlabel{fig:arch}{{1}{2}{}{figure.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-B}}Telemetry Anomaly Detectors}{2}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-C}}2D Lander Simulator and Fault Models}{2}{}\protected@file@percent }
 \citation{schulman2017}
 \citation{raffin2021}
@@ -27,25 +27,23 @@
 \newlabel{tab:faults}{{I}{3}{}{table.1}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-D}}RL Controller}{3}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-E}}Detector-Gated Control and Fallbacks}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-F}}3D Lunar Terrain and Mission-Replay Diagnostics}{3}{}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces Main Configuration Hyperparameters}}{3}{}\protected@file@percent }
 \newlabel{tab:hyper}{{II}{3}{}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {III-F}}3D Lunar Terrain and Mission-Replay Diagnostics}{3}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {IV}Experimental Setup}{3}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Datasets and Training}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Compared Configurations}{3}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Metrics}{3}{}\protected@file@percent }
 \citation{wu2023}
 \@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Qualitative 3D mission-replay comparison from the interactive showcase (\texttt  {web/}, using the reference controller under a linear \texttt  {drift} fault at \textit  {Mare Plain}): (a)~without gating (Arm~A0), sensor drift drives lateral overshoot ($|\Delta x|=9.43$\,m), attitude tip-over ($\theta =2.243$\,rad), and a $12.65$\,m/s crater-ridge crash with landing-gear buckling; (b)~online detector thresholding ($s_t > 1.37$, bottom-right trace) triggers dynamics Kalman fallback (Arm~A3) and achieves an upright touchdown ($|\Delta x|=0.19$\,m, $|v_y|=0.77$\,m/s, $70.1\%$ fuel remaining).}}{4}{}\protected@file@percent }
 \newlabel{fig:lunar_replay}{{2}{4}{}{figure.2}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Experimental Arms}}{4}{}\protected@file@percent }
 \newlabel{tab:arms}{{III}{4}{}{table.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}Compared Configurations}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Metrics}{4}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Implementation}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {V}Results and Discussion}{4}{}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Anomaly Detection on SMAP/MSL}{4}{}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Detection Results on SMAP/MSL (mean $\pm $ std over 82 ch.\ $\times $ 3 seeds)}}{4}{}\protected@file@percent }
 \newlabel{tab:det}{{IV}{4}{}{table.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Landing Performance Under Faults (95\% Bootstrap CI)}}{4}{}\protected@file@percent }
-\newlabel{tab:land}{{V}{4}{}{table.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {V}Results and Discussion}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-A}}Anomaly Detection on SMAP/MSL}{4}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-B}}Landing Performance Under Faults}{4}{}\protected@file@percent }
 \citation{wu2023}
 \bibcite{hundman2018}{1}
@@ -55,10 +53,12 @@
 \bibcite{schulman2017}{5}
 \bibcite{raffin2021}{6}
 \bibcite{towers2024}{7}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Landing success rate by arm and fault type with 95\% bootstrap confidence intervals.}}{5}{}\protected@file@percent }
-\newlabel{fig:success}{{3}{5}{}{figure.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {V}{\ignorespaces Landing Performance Under Faults (7,500 ep./arm, 95\% Bootstrap CI)}}{5}{}\protected@file@percent }
+\newlabel{tab:land}{{V}{5}{}{table.5}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {V-C}}Ablation and Analysis}{5}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {VI}Limitations}{5}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {VII}Conclusion and Future Work}{5}{}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{References}{5}{}\protected@file@percent }
-\gdef \@abspage@last{5}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Closed-loop ablation results across 37,500 faulted evaluation episodes (5 fault types $\times $ 3 severities $\times $ 5 seeds $\times $ 100 episodes): (a)~arm-level landing success showing A3 closing the full gap to Oracle A1 while naive hold-last-good (A2) and flag-in-observation (A4) underperform A0; (b)~per-fault heatmap highlighting severe drift degradation in A0 ($7\%$) and recovery under A3 ($13\%$).}}{6}{}\protected@file@percent }
+\newlabel{fig:success}{{3}{6}{}{figure.3}{}}
+\gdef \@abspage@last{6}
